@@ -102,6 +102,12 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { color: var(--muted); font-weight: 500; font-size: 12px; }
 td.r, th.r { text-align: right; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.kpi { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.kpi b { display: block; font-size: 26px; letter-spacing: -.02em; margin: 2px 0; }
+.kpi.money b { color: var(--yellow); }
+.kpi small { color: var(--muted); font-size: 12px; line-height: 1.35; display: block; }
+.tablewrap { overflow-x: auto; }
 .hint { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
 .login { max-width: 380px; margin: 12vh auto 0; }
 .login .btn { width: 100%; margin-top: 14px; }
@@ -113,7 +119,7 @@ td.r, th.r { text-align: right; }
 <body>
 <header class="top">
   <a href="#/sesiones" class="brand"><img src="https://juliandelgado.co/fotos/assets/jd-isotipo.svg" alt="" width="26" height="26"><span>GALERÍA · PANEL</span></a>
-  <nav id="nav" hidden><a href="#/sesiones" data-nav="sesiones">Sesiones</a><a href="#/precios" data-nav="precios">Precios</a><button id="logout">Salir</button></nav>
+  <nav id="nav" hidden><a href="#/sesiones" data-nav="sesiones">Sesiones</a><a href="#/precios" data-nav="precios">Precios</a><a href="#/resultados" data-nav="resultados">Resultados</a><button id="logout">Salir</button></nav>
 </header>
 <main id="app"><p class="muted">Cargando…</p></main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -268,10 +274,11 @@ function route() {
   if (uploading && !confirm("Hay fotos subiéndose. ¿Salir de todas formas?")) return;
   const h = location.hash;
   let m;
-  const tab = h.startsWith("#/precios") ? "precios" : "sesiones";
+  const tab = h.startsWith("#/precios") ? "precios" : h.startsWith("#/resultados") ? "resultados" : "sesiones";
   $$("#nav [data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === tab));
   if ((m = h.match(/^#\/s\/(\d+)/))) sessionView(+m[1]);
   else if (tab === "precios") pricesView();
+  else if (tab === "resultados") statsView();
   else sessionsView();
 }
 addEventListener("hashchange", route);
@@ -528,6 +535,64 @@ function readPrices() {
     payment_info: f.payment_info.value,
     whatsapp: f.whatsapp.value,
   };
+}
+
+// ------------------------------------------------------------ resultados
+async function statsView() {
+  app.innerHTML = `<h1>Resultados</h1><p class="muted">Cargando…</p>`;
+  let d;
+  try { d = await api("/api/admin/stats"); } catch (e) { toast(e.message); return; }
+  const pct = (a, b) => b ? Math.round((a / b) * 100) + " %" : "—";
+  const avg = (a, b) => b ? a / b : 0;
+  // Resultado de cada sesión enviada: el guardado al enviarla, o calculado con los precios de hoy si no hay.
+  const sent = d.sessions.filter((s) => s.status === "submitted" || s.status === "paid").map((s) => {
+    if (s.selected_count != null) return { ...s, n: s.selected_count, extra: s.extra_count, total: s.extra_total || 0, est: false };
+    const q = quote(s.selected, s.included, SET);
+    return { ...s, n: s.selected, extra: q.extra, total: q.priced ? q.total : 0, est: true };
+  });
+  const byId = new Map(d.sessions.map((s) => [s.id, s]));
+  const sentIds = new Map(sent.map((s) => [s.id, s]));
+  const offers = d.offers.filter((o) => byId.has(o.session_id));
+  const decided = offers.filter((o) => sentIds.has(o.session_id));
+  const accepted = decided.filter((o) => sentIds.get(o.session_id).n >= o.n + o.more);
+  const pending = offers.length - decided.length;
+  const buyers = sent.filter((s) => s.extra > 0);
+  const revenue = sent.reduce((a, s) => a + s.total, 0);
+  const paid = sent.filter((s) => s.status === "paid").reduce((a, s) => a + s.total, 0);
+  const extras = sent.reduce((a, s) => a + s.extra, 0);
+  const withOffer = new Set(decided.map((o) => o.session_id));
+  const k = (label, value, note, cls = "") => `<div class="kpi ${cls}"><span class="mono muted">${label}</span><b>${value}</b><small>${note}</small></div>`;
+  const rows = sent.map((s) => {
+    const os = decided.filter((o) => o.session_id === s.id);
+    const ok = os.filter((o) => s.n >= o.n + o.more).length;
+    return `<tr><td><a href="#/s/${s.id}">${esc(s.pet || s.client)}</a>${s.pet ? ` <span class="muted">· ${esc(s.client)}</span>` : ""}</td>
+      <td class="muted">${fmtDate(s.session_date)}</td><td><span class="pill ${s.status}">${STATUS[s.status]}</span></td>
+      <td class="r">${s.n}</td><td class="r">${s.extra}</td><td class="r">${s.total ? money(s.total) : "—"}${s.est ? ' <span class="muted" title="Enviada antes de guardar el resultado: calculado con los precios de hoy">*</span>' : ""}</td>
+      <td class="r">${os.length ? `${ok} de ${os.length}` : "—"}</td></tr>`;
+  }).join("");
+  app.innerHTML = `<h1>Resultados</h1>
+    <section class="card"><h2>Ventas de fotos extra</h2>
+      <div class="kpis">
+        ${k("Sesiones enviadas", sent.length, `de ${d.sessions.filter((s) => s.status !== "archived").length} creadas`)}
+        ${k("Ticket promedio", money(avg(revenue, buyers.length)), `entre las ${buyers.length} que compraron extra (${pct(buyers.length, sent.length)})`, "money")}
+        ${k("Fotos extra promedio", avg(extras, sent.length).toLocaleString("es-CO", { maximumFractionDigits: 1 }), `por sesión enviada · ${extras} en total`)}
+        ${k("Ingreso por sesión", money(avg(revenue, sent.length)), "extra promedio contando las que no compraron", "money")}
+        ${k("Ingreso extra total", money(revenue), `${money(paid)} ya marcado como pagado`, "money")}
+      </div></section>
+    <section class="card"><h2>Ofertas para subir de paquete</h2>
+      <div class="kpis">
+        ${k("Ofertas mostradas", decided.length, `en ${withOffer.size} de ${sent.length} sesiones enviadas`)}
+        ${k("Tocaron “Elegir”", decided.filter((o) => o.clicked).length, pct(decided.filter((o) => o.clicked).length, decided.length) + " de las mostradas")}
+        ${k("Ofertas aceptadas", accepted.length, pct(accepted.length, decided.length) + " llegaron a la cantidad ofrecida", "money")}
+        ${k("Ingreso por ofertas", money(accepted.reduce((a, o) => a + o.add_price, 0)), "suma de lo que pagaron de más al aceptarlas", "money")}
+      </div>
+      ${pending ? `<p class="hint">${plural(pending, "oferta más se mostró", "ofertas más se mostraron")} en sesiones que todavía no han enviado su selección; cuentan cuando las envíen.</p>` : ""}
+      <p class="hint">Una oferta cuenta como aceptada si el cliente terminó eligiendo al menos las fotos que le ofrecía.</p>
+    </section>
+    <section class="card"><h2>Por sesión</h2>
+      ${sent.length ? `<div class="tablewrap"><table><thead><tr><th>Sesión</th><th>Fecha</th><th>Estado</th><th class="r">Elegidas</th><th class="r">Extra</th><th class="r">Total extra</th><th class="r">Ofertas aceptadas</th></tr></thead><tbody>${rows}</tbody></table></div>`
+        : '<p class="muted">Todavía ningún cliente ha enviado su selección.</p>'}
+    </section>`;
 }
 
 function previewPrices() {

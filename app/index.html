@@ -433,8 +433,20 @@ function updateBar() {
     nu.dataset.key = key;
     nu.innerHTML = `<span>¡Llévate ${plural(off.more, "foto más", "fotos más")}! Por solo <b>${money(off.add)}</b> adicionales.</span><span class="nudge__go">Elegir →</span>`;
     nu.setAttribute("aria-label", `Por ${money(off.add)} más te llevas ${plural(off.more, "foto más", "fotos más")}. Elegir.`);
+    // cuenta como "mostrada" solo si sigue en pantalla 2 s (no al pasar de largo mientras elige)
+    clearTimeout(seenT);
+    seenT = setTimeout(() => { if (nu.dataset.key === key && !nu.hidden) trackOffer(n, off, false); }, 2000);
   }
   if (!off) nu.dataset.key = "";
+}
+// Métricas: se registra cada oferta mostrada y si tocaron "Elegir" (una vez por página; no bloquea nada).
+const tracked = new Set();
+let seenT;
+function trackOffer(n, off, clicked) {
+  const k = [S.session.id, n, off.more, off.add, clicked].join(":");
+  if (tracked.has(k)) return;
+  tracked.add(k);
+  fetch(`/api/session/${S.session.id}/offer`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ n, more: off.more, add: off.add, clicked }), keepalive: true }).catch(() => {});
 }
 // Oferta para subir de paquete; usa el mismo cálculo que el total (quote).
 function offer() {
@@ -448,6 +460,7 @@ function offerText(off) {
 $("#nudge").onclick = () => {
   const off = offer();
   if (!off) return;
+  trackOffer(selCount(), off, true);
   if (onlyFav) { onlyFav = false; renderGallery(); }
   const free = document.querySelector(".tile:not(.on)");
   free?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
