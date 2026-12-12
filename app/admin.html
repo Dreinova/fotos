@@ -294,12 +294,13 @@ function quoteHTML(n, included) {
     </div>${q.items.length ? `<p class="breakdown">${q.items.map((it) => `${esc(it.name)}${it.qty > 1 ? " × " + it.qty : ""}: ${money(it.price * it.qty)}`).join(" · ")}</p>` : ""}` };
 }
 
+const clientLink = (s) => `${location.origin}/?q=${encodeURIComponent(s.pet || s.client).replace(/%20/g, "+")}`;
+
 function clientMessage(s) {
   const first = s.client.split(/\s+/)[0];
-  const name = s.pet || s.client;
   const extra = quote(s.included + 1, s.included, SET).priced ? " Si quieres más, la página te muestra el valor de las extra." : "";
   return `¡Hola ${first}! 📸 Ya subí todas las fotos de la sesión${s.pet ? " de " + s.pet : ""}, todavía sin editar.\n\n` +
-    `Entra a ${location.origin} y busca "${name}". Toca el corazón ♥ en tus favoritas: esas son las que edito y te entrego. Tu sesión incluye ${plural(s.included, "foto", "fotos")}.${extra}\n\n` +
+    `Entra aquí para ver tus fotos: ${clientLink(s)}\nToca el corazón ♥ en tus favoritas: esas son las que edito y te entrego. Tu sesión incluye ${plural(s.included, "foto", "fotos")}.${extra}\n\n` +
     `Cuando termines, toca "Enviar selección" y empiezo a editarlas.`;
 }
 
@@ -334,6 +335,7 @@ function renderSession() {
       <div class="actions">
         <button class="btn ghost" id="copyFiles" ${n ? "" : "disabled"}>Copiar nombres de archivo</button>
         <button class="btn ghost" id="copyMsg">Copiar mensaje para el cliente</button>
+        <button class="btn ghost" id="copyLink">Copiar enlace directo</button>
         <a class="btn ghost" href="/#/s/${s.id}" target="_blank" rel="noopener">Ver como cliente ↗</a>
       </div>
     </section>
@@ -363,6 +365,7 @@ function renderSession() {
     } catch (err) { toast(err.message); }
   };
   $("#copyFiles").onclick = () => copy(photos.filter((p) => p.selected).map((p) => p.filename).join("\n"), `Copiados ${n} nombres de archivo`);
+  $("#copyLink").onclick = () => copy(clientLink(s), "Enlace copiado");
   $("#copyMsg").onclick = () => copy(clientMessage(s), "Mensaje copiado: pégalo en WhatsApp");
   $("#delSession").onclick = async () => {
     if (!confirm(`¿Eliminar la sesión de ${s.pet || s.client} con sus ${photos.length} fotos? No se puede deshacer.`)) return;

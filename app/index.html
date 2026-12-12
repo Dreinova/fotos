@@ -258,16 +258,23 @@ function searchView() {
   const q = $("#q");
   let t;
   q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => doSearch(q.value), 250); });
-  if (matchMedia("(pointer: fine)").matches) q.focus();
+  // Enlace directo: ?q=Toby rellena el buscador y, si hay una sola sesión, la abre.
+  const pre = new URLSearchParams(location.search).get("q");
+  if (pre) {
+    history.replaceState(null, "", location.pathname + location.hash);
+    q.value = pre;
+    doSearch(pre, true);
+  } else if (matchMedia("(pointer: fine)").matches) q.focus();
 }
 
-async function doSearch(q) {
+async function doSearch(q, auto = false) {
   const ul = $("#results");
   if (!ul) return;
   if (q.trim().length < 2) { ul.innerHTML = ""; return; }
   try {
     const list = await api("/api/search?q=" + encodeURIComponent(q));
     if (!$("#results")) return;
+    if (auto && list.length === 1) { location.hash = "#/s/" + list[0].id; return; }
     ul.innerHTML = list.length
       ? list.map((s) => `<li><a href="#/s/${s.id}" class="result"><span class="dot"></span>
           <span><b>${esc(s.pet || s.client)}</b>${s.pet ? ` <span class="muted">con ${esc(s.client)}</span>` : ""}</span>
