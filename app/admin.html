@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Panel — Galería</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="https://juliandelgado.co/fotos/assets/jd-isotipo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0a0a0a; --bg-2: #141414; --bg-3: #1c1c1c; --ink: #f2f0ec; --soft: #cfccc6; --muted: #8b8984;
+  --line: rgba(242, 240, 236, .14);
+  --red: #e8153d; --yellow: #fdcd12; --green: #cdd90f; --cyan: #46c2f2;
+  --font: "Space Grotesk", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --g: clamp(16px, 3vw, 32px);
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+img { display: block; max-width: 100%; }
+:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+.mono { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+h1, h2 { letter-spacing: -.02em; line-height: 1.1; }
+h1 { font-size: 32px; margin: 0 0 18px; }
+h2 { font-size: 20px; margin: 0 0 14px; }
+
+.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px var(--g); border-bottom: 1px solid var(--line); position: sticky; top: 0; background: rgba(10, 10, 10, .92); backdrop-filter: blur(10px); z-index: 10; }
+.brand { display: flex; gap: 10px; align-items: center; font-weight: 700; letter-spacing: .12em; font-size: 12px; text-decoration: none; }
+.brand img { width: 26px; height: 26px; }
+nav { display: flex; gap: 6px; }
+nav[hidden] { display: none; }
+nav a, nav button { padding: 7px 14px; border-radius: 99px; text-decoration: none; color: var(--soft); font-size: 14px; }
+nav a.on { background: var(--ink); color: #000; }
+nav a:hover:not(.on), nav button:hover { color: var(--ink); background: var(--bg-3); }
+
+main { max-width: 1100px; margin: 0 auto; padding: 28px var(--g) 80px; }
+.card { background: var(--bg-2); border: 1px solid var(--line); border-radius: 16px; padding: 20px; margin: 0 0 18px; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.field { display: flex; flex-direction: column; gap: 5px; flex: 1 1 180px; min-width: 0; }
+.field.sm { flex: 0 1 110px; }
+.field > span { font-size: 13px; color: var(--muted); }
+input, select, textarea { width: 100%; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--yellow); }
+input[type="date"] { color-scheme: dark; }
+textarea { resize: vertical; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--yellow); color: #0a0a0a; font-weight: 700; border-radius: 99px; padding: 10px 18px; text-decoration: none; white-space: nowrap; }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+.btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); font-weight: 500; }
+.btn.ghost:hover { background: var(--bg-3); }
+.btn.danger { background: transparent; color: var(--red); border: 1px solid rgba(232, 21, 61, .4); font-weight: 500; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+
+.list { display: flex; flex-direction: column; gap: 8px; }
+.item { display: grid; grid-template-columns: 1fr auto auto; gap: 16px; align-items: center; padding: 14px 18px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; transition: border-color .2s; }
+.item:hover { border-color: rgba(242, 240, 236, .35); }
+.item b { font-size: 17px; }
+.pill { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; padding: 4px 9px; border-radius: 99px; border: 1px solid currentColor; white-space: nowrap; }
+.pill.open { color: var(--cyan); } .pill.submitted { color: var(--yellow); } .pill.paid { color: var(--green); } .pill.archived { color: var(--muted); }
+@media (max-width: 600px) { .item { grid-template-columns: 1fr auto; } .item .counts { grid-column: 1 / -1; grid-row: 2; } }
+
+.sum { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-bottom: 6px; }
+.sum div { display: flex; flex-direction: column; }
+.sum b { font-size: 24px; }
+.sum .money b { color: var(--yellow); }
+.breakdown { color: var(--soft); font-size: 14px; margin: 8px 0 0; }
+.quote-note { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 12px; white-space: pre-wrap; }
+
+.drop { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 34px 16px; border: 1.5px dashed var(--line); border-radius: 14px; cursor: pointer; transition: border-color .2s, background .2s; }
+.drop:hover, .drop.over { border-color: var(--yellow); background: rgba(253, 205, 18, .05); }
+.drop b { font-size: 17px; }
+.prog { margin: 14px 0 0; }
+.prog[hidden] { display: none; }
+.track { height: 4px; background: var(--line); border-radius: 4px; overflow: hidden; margin-bottom: 6px; }
+.fill { height: 100%; background: var(--yellow); transform-origin: left; transform: scaleX(0); transition: transform .3s; }
+
+.filters { display: flex; gap: 8px; margin: 16px 0 12px; }
+.chip { border: 1px solid var(--line); border-radius: 99px; padding: 6px 14px; font-size: 13px; }
+.chip[aria-pressed="true"] { background: var(--ink); color: #000; }
+.agrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.agrid li { position: relative; background: var(--bg); border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+.agrid li.on { border-color: var(--yellow); box-shadow: 0 0 0 1px var(--yellow); }
+.agrid img { width: 100%; aspect-ratio: 1; object-fit: cover; }
+.agrid .fn { display: block; padding: 6px 8px; font-family: var(--mono); font-size: 10px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agrid .badge { position: absolute; left: 6px; top: 6px; background: var(--red); color: #fff; border-radius: 99px; padding: 1px 8px; font-size: 12px; }
+.agrid .x { position: absolute; right: 6px; top: 6px; width: 28px; height: 28px; border-radius: 50%; background: rgba(10, 10, 10, .7); font-size: 18px; line-height: 1; opacity: 0; transition: opacity .2s; }
+.agrid li:hover .x, .agrid .x:focus-visible { opacity: 1; }
+@media (hover: none) { .agrid .x { opacity: 1; } }
+
+.pk { display: grid; grid-template-columns: 1fr 130px 150px 36px; gap: 8px; align-items: center; margin-bottom: 8px; }
+.pk .rm { width: 36px; height: 40px; border-radius: 10px; color: var(--muted); font-size: 20px; }
+.pk .rm:hover { background: var(--bg-3); color: var(--red); }
+.pk-head { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+@media (max-width: 600px) { .pk { grid-template-columns: 1fr 1fr 36px; } .pk .pn { grid-column: 1 / -1; } .pk-head { display: none; } }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 500; font-size: 12px; }
+td.r, th.r { text-align: right; }
+.hint { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+.login { max-width: 380px; margin: 12vh auto 0; }
+.login .btn { width: 100%; margin-top: 14px; }
+
+.toast { position: fixed; left: 50%; bottom: 20px; z-index: 50; transform: translate(-50%, 160%); background: var(--ink); color: #0a0a0a; padding: 11px 18px; border-radius: 12px; font-weight: 500; max-width: calc(100% - 32px); transition: transform .35s cubic-bezier(.2, .7, .2, 1); }
+.toast.show { transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<header class="top">
+  <a href="#/sesiones" class="brand"><img src="https://juliandelgado.co/fotos/assets/jd-isotipo.svg" alt="" width="26" height="26"><span>GALERÍA · PANEL</span></a>
+  <nav id="nav" hidden><a href="#/sesiones" data-nav="sesiones">Sesiones</a><a href="#/precios" data-nav="precios">Precios</a><button id="logout">Salir</button></nav>
+</header>
+<main id="app"><p class="muted">Cargando…</p></main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+// Calcula el valor de las fotos extra. Se usa igual en el Worker, la galería y el panel.
+// cfg: { single_price, packages: [{ name, photos, price }] }; photos = 0 significa "todas".
+function quote(n, included, cfg) {
+  const extra = Math.max(0, n - included);
+  const res = { n, included, extra, total: 0, items: [], priced: true, spare: 0, all: false };
+  if (!extra) return res;
+  const single = Number(cfg.single_price) || 0;
+  const packs = (cfg.packages || []).filter((p) => Number(p.price) > 0);
+  const sized = packs.filter((p) => Number(p.photos) > 0)
+    .map((p) => ({ name: p.name, photos: Number(p.photos), price: Number(p.price) }));
+  const all = packs.filter((p) => !(Number(p.photos) > 0));
+  const one = { name: "Foto extra", photos: 1, price: single };
+  const max = sized.reduce((m, p) => Math.max(m, p.photos), 1);
+  const lim = extra + max;
+  const dp = new Array(lim + 1).fill(Infinity);
+  const from = new Array(lim + 1).fill(null);
+  dp[0] = 0;
+  for (let k = 1; k <= lim; k++) {
+    if (single && dp[k - 1] + single < dp[k]) { dp[k] = dp[k - 1] + single; from[k] = one; }
+    for (const p of sized) {
+      if (p.photos <= k && dp[k - p.photos] + p.price < dp[k]) { dp[k] = dp[k - p.photos] + p.price; from[k] = p; }
+    }
+  }
+  let best = Infinity, bk = -1;
+  // en empate gana la opción que cubre más fotos: el cliente puede elegir las que sobran sin costo
+  for (let k = extra; k <= lim; k++) if (dp[k] <= best && isFinite(dp[k])) { best = dp[k]; bk = k; }
+  let items = [];
+  for (const p of all) {
+    if (Number(p.price) <= best) { best = Number(p.price); bk = -1; res.all = true; items = [{ name: p.name, qty: 1, price: Number(p.price) }]; }
+  }
+  if (bk >= 0) {
+    const counts = new Map();
+    for (let k = bk; k > 0; k -= from[k].photos) {
+      const p = from[k];
+      const c = counts.get(p) || { name: p.name, qty: 0, price: p.price };
+      c.qty++;
+      counts.set(p, c);
+    }
+    items = [...counts.values()].sort((a, b) => b.price - a.price);
+    res.spare = bk - extra;
+  }
+  if (!isFinite(best)) { res.priced = false; return res; }
+  res.total = best;
+  res.items = items;
+  return res;
+}
+
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const app = $("#app");
+const STATUS = { open: "Abierta", submitted: "Enviada", paid: "Pagada", archived: "Archivada" };
+const money = (n) => new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(n);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtDate = (d) => d ? new Date(d + "T12:00:00").toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" }) : "Sin fecha";
+const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+
+let SET = null;
+let CUR = null;
+let uploading = false;
+
+async function api(path, opts = {}) {
+  const isForm = opts.body instanceof FormData;
+  const r = await fetch(path, { ...opts, headers: isForm ? {} : { "content-type": "application/json" } });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const e = new Error(d.error || "Error " + r.status);
+    e.status = r.status;
+    if (r.status === 401 && SET) { SET = null; loginView(); }
+    throw e;
+  }
+  return d;
+}
+
+let toastT;
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastT);
+  toastT = setTimeout(() => t.classList.remove("show"), 3000);
+}
+
+async function copy(text, msg) {
+  try { await navigator.clipboard.writeText(text); toast(msg); }
+  catch { prompt("Copia este texto:", text); }
+}
+
+// ------------------------------------------------------------ arranque y login
+async function boot() {
+  try {
+    SET = await api("/api/admin/settings");
+    $("#nav").hidden = false;
+    route();
+  } catch (e) {
+    if (e.status === 401) loginView(); else app.innerHTML = `<p>${esc(e.message)}</p>`;
+  }
+}
+
+function loginView() {
+  $("#nav").hidden = true;
+  app.innerHTML = `<form class="card login" id="lf"><h1>Panel de la galería</h1>
+    <label class="field"><span>Contraseña</span><input type="password" name="pw" required autocomplete="current-password"></label>
+    <button class="btn">Entrar</button></form>`;
+  const f = $("#lf");
+  f.pw.focus();
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/admin/login", { method: "POST", body: JSON.stringify({ password: f.pw.value }) });
+      boot();
+    } catch (err) { toast(err.message); f.pw.select(); }
+  };
+}
+
+$("#logout").onclick = async () => {
+  await api("/api/admin/logout", { method: "POST" }).catch(() => {});
+  SET = null;
+  loginView();
+};
+
+function route() {
+  if (!SET) return;
+  if (uploading && !confirm("Hay fotos subiéndose. ¿Salir de todas formas?")) return;
+  const h = location.hash;
+  let m;
+  const tab = h.startsWith("#/precios") ? "precios" : "sesiones";
+  $$("#nav [data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === tab));
+  if ((m = h.match(/^#\/s\/(\d+)/))) sessionView(+m[1]);
+  else if (tab === "precios") pricesView();
+  else sessionsView();
+}
+addEventListener("hashchange", route);
+addEventListener("beforeunload", (e) => { if (uploading) { e.preventDefault(); e.returnValue = ""; } });
+
+// ------------------------------------------------------------ sesiones
+async function sessionsView() {
+  app.innerHTML = `<section class="card"><h2>Nueva sesión</h2>
+    <form id="nf" class="row">
+      <label class="field"><span>Cliente</span><input name="client" required placeholder="Laura Gómez"></label>
+      <label class="field"><span>Mascota(s)</span><input name="pet" placeholder="Toby"></label>
+      <label class="field"><span>Fecha</span><input type="date" name="session_date" value="${today()}"></label>
+      <label class="field sm"><span>Incluidas</span><input type="number" name="included" min="0" value="${SET.included}"></label>
+      <button class="btn">Crear sesión</button>
+    </form></section>
+    <h2>Sesiones</h2><div class="list" id="list"><p class="muted">Cargando…</p></div>`;
+  $("#nf").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      const r = await api("/api/admin/sessions", { method: "POST", body: JSON.stringify({ client: f.client.value, pet: f.pet.value, session_date: f.session_date.value, included: f.included.value }) });
+      location.hash = "#/s/" + r.id;
+    } catch (err) { toast(err.message); }
+  };
+  try {
+    const list = await api("/api/admin/sessions");
+    $("#list").innerHTML = list.length ? list.map((s) => `<a class="item" href="#/s/${s.id}">
+        <div><b>${esc(s.pet || s.client)}</b> ${s.pet ? `<span class="muted">· ${esc(s.client)}</span>` : ""}<div class="muted small">${fmtDate(s.session_date)}</div></div>
+        <div class="small counts">${plural(s.photos, "foto", "fotos")} · <b>${s.selected}</b> elegidas</div>
+        <span class="pill ${s.status}">${STATUS[s.status]}</span></a>`).join("")
+      : '<p class="muted">Aún no hay sesiones. Crea la primera arriba.</p>';
+  } catch (e) { toast(e.message); }
+}
+
+function quoteHTML(n, included) {
+  const q = quote(n, included, SET);
+  return { q, html: `<div class="sum">
+      <div><span class="muted small">Elegidas</span><b>${n}</b></div>
+      <div><span class="muted small">Incluidas</span><b>${Math.min(n, included)}/${included}</b></div>
+      <div><span class="muted small">Extra</span><b>${q.extra}</b></div>
+      <div class="money"><span class="muted small">Total extra</span><b>${q.extra ? (q.priced ? money(q.total) : "Sin precio") : money(0)}</b></div>
+    </div>${q.items.length ? `<p class="breakdown">${q.items.map((it) => `${esc(it.name)}${it.qty > 1 ? " × " + it.qty : ""}: ${money(it.price * it.qty)}`).join(" · ")}</p>` : ""}` };
+}
+
+function clientMessage(s) {
+  const first = s.client.split(/\s+/)[0];
+  const name = s.pet || s.client;
+  const extra = quote(s.included + 1, s.included, SET).priced ? " Si quieres más, la página te muestra el valor de las extra." : "";
+  return `¡Hola ${first}! 📸 Ya están listas las fotos de la sesión${s.pet ? " de " + s.pet : ""}.\n\n` +
+    `Entra a ${location.origin} y busca "${name}". Toca el corazón ♥ en tus favoritas: tu sesión incluye ${plural(s.included, "foto", "fotos")}.${extra}\n\n` +
+    `Cuando termines, toca "Enviar selección".`;
+}
+
+async function sessionView(id) {
+  app.innerHTML = '<p class="muted">Cargando…</p>';
+  try { CUR = await api("/api/admin/sessions/" + id); }
+  catch (e) { app.innerHTML = `<p>${esc(e.message)}</p><a class="btn ghost" href="#/sesiones">← Sesiones</a>`; return; }
+  renderSession();
+}
+
+let onlySel = false;
+function renderSession() {
+  const s = CUR.session, photos = CUR.photos;
+  const n = photos.filter((p) => p.selected).length;
+  const { html } = quoteHTML(n, s.included);
+  app.innerHTML = `<p><a href="#/sesiones" class="muted" style="text-decoration:none">← Sesiones</a></p>
+    <h1>${esc(s.pet || s.client)} ${s.pet ? `<span class="muted">· ${esc(s.client)}</span>` : ""}</h1>
+    <section class="card">
+      <form id="ef" class="row">
+        <label class="field"><span>Cliente</span><input name="client" required value="${esc(s.client)}"></label>
+        <label class="field"><span>Mascota(s)</span><input name="pet" value="${esc(s.pet)}"></label>
+        <label class="field"><span>Fecha</span><input type="date" name="session_date" value="${esc(s.session_date || "")}"></label>
+        <label class="field sm"><span>Incluidas</span><input type="number" name="included" min="0" value="${s.included}"></label>
+        <label class="field sm" style="flex-basis:140px"><span>Estado</span><select name="status">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === s.status ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+        <button class="btn ghost">Guardar</button>
+      </form>
+      <p class="hint">“Enviada”: el cliente ya no puede cambiar la selección (vuelve a “Abierta” para dejarlo editar). “Archivada”: la sesión desaparece del buscador.</p>
+    </section>
+    <section class="card"><h2>Selección del cliente</h2>${html}
+      ${s.submitted_at ? `<p class="small muted">Enviada el ${new Date(s.submitted_at.replace(" ", "T") + "Z").toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })}</p>` : ""}
+      ${s.note ? `<div class="quote-note"><span class="mono muted">Comentario del cliente</span>\n${esc(s.note)}</div>` : ""}
+      <div class="actions">
+        <button class="btn ghost" id="copyFiles" ${n ? "" : "disabled"}>Copiar nombres de archivo</button>
+        <button class="btn ghost" id="copyMsg">Copiar mensaje para el cliente</button>
+        <a class="btn ghost" href="/#/s/${s.id}" target="_blank" rel="noopener">Ver como cliente ↗</a>
+      </div>
+    </section>
+    <section class="card"><h2>Fotos <span class="muted">(${photos.length})</span></h2>
+      <label class="drop" id="drop"><input type="file" id="files" multiple accept="image/jpeg,image/png,image/webp" hidden>
+        <b>Arrastra las fotos aquí</b>
+        <span class="muted small">o haz clic para elegirlas · JPG, PNG o WebP. Se suben reducidas y con marca de agua; los originales no salen de tu computador. Si subes una foto con un nombre que ya está, se omite.</span>
+      </label>
+      <div class="prog" id="prog" hidden><div class="track"><div class="fill" id="progFill"></div></div><span class="small" id="progTxt"></span></div>
+      ${photos.length ? `<div class="filters"><button class="chip" id="fAll" aria-pressed="${!onlySel}">Todas</button><button class="chip" id="fSel" aria-pressed="${onlySel}">Elegidas (${n})</button></div>` : ""}
+      <ul class="agrid" id="agrid">${photos.filter((p) => !onlySel || p.selected).map((p) => `<li class="${p.selected ? "on" : ""}">
+        <img src="/img/${p.id}/t" alt="" loading="lazy">
+        <span class="fn" title="${esc(p.filename)}">${esc(p.filename)}</span>
+        ${p.selected ? '<span class="badge">♥</span>' : ""}
+        <button class="x" data-del="${p.id}" title="Eliminar foto" aria-label="Eliminar ${esc(p.filename)}">×</button></li>`).join("")}</ul>
+    </section>
+    <div class="actions"><button class="btn danger" id="delSession">Eliminar sesión</button></div>`;
+
+  $("#ef").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      await api("/api/admin/sessions/" + s.id, { method: "PATCH", body: JSON.stringify({ client: f.client.value, pet: f.pet.value, session_date: f.session_date.value, included: f.included.value, status: f.status.value }) });
+      toast("Guardado");
+      sessionView(s.id);
+    } catch (err) { toast(err.message); }
+  };
+  $("#copyFiles").onclick = () => copy(photos.filter((p) => p.selected).map((p) => p.filename).join("\n"), `Copiados ${n} nombres de archivo`);
+  $("#copyMsg").onclick = () => copy(clientMessage(s), "Mensaje copiado: pégalo en WhatsApp");
+  $("#delSession").onclick = async () => {
+    if (!confirm(`¿Eliminar la sesión de ${s.pet || s.client} con sus ${photos.length} fotos? No se puede deshacer.`)) return;
+    try { await api("/api/admin/sessions/" + s.id, { method: "DELETE" }); location.hash = "#/sesiones"; }
+    catch (err) { toast(err.message); }
+  };
+  if ($("#fAll")) {
+    $("#fAll").onclick = () => { onlySel = false; renderSession(); };
+    $("#fSel").onclick = () => { onlySel = true; renderSession(); };
+  }
+  $("#agrid").onclick = async (e) => {
+    const b = e.target.closest("[data-del]");
+    if (!b) return;
+    const p = photos.find((x) => x.id === +b.dataset.del);
+    if (!confirm(`¿Eliminar ${p.filename}?`)) return;
+    try {
+      await api("/api/admin/photos/" + p.id, { method: "DELETE" });
+      CUR.photos = photos.filter((x) => x !== p);
+      renderSession();
+    } catch (err) { toast(err.message); }
+  };
+  const drop = $("#drop");
+  $("#files").onchange = (e) => { upload([...e.target.files]); e.target.value = ""; };
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); upload([...e.dataTransfer.files]); });
+}
+
+// ------------------------------------------------------------ subida con marca de agua
+function watermark(x, w, h) {
+  const size = Math.max(11, Math.round(Math.min(w, h) * 0.042));
+  const label = "JULIÁN DELGADO  ◆  MUESTRA";
+  x.save();
+  x.translate(w / 2, h / 2);
+  x.rotate(-Math.PI / 7);
+  x.font = `700 ${size}px "Space Grotesk", system-ui, sans-serif`;
+  x.textAlign = "center";
+  x.textBaseline = "middle";
+  const tw = x.measureText(label).width + size * 3;
+  const step = size * 4.2;
+  const R = Math.hypot(w, h) / 2 + tw;
+  x.lineWidth = Math.max(1, size / 16);
+  x.strokeStyle = "rgba(0,0,0,.16)";
+  x.fillStyle = "rgba(255,255,255,.26)";
+  let row = 0;
+  for (let y = -R; y < R; y += step, row++) {
+    for (let xx = -R + (row % 2) * tw / 2; xx < R; xx += tw) { x.strokeText(label, xx, y); x.fillText(label, xx, y); }
+  }
+  x.restore();
+}
+
+function renderVariant(bmp, max, quality) {
+  const s = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const w = Math.round(bmp.width * s), h = Math.round(bmp.height * s);
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const x = c.getContext("2d");
+  x.imageSmoothingQuality = "high";
+  x.drawImage(bmp, 0, 0, w, h);
+  watermark(x, w, h);
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("No se pudo procesar"))), "image/jpeg", quality));
+}
+
+async function processFile(file) {
+  const bmp = await createImageBitmap(file);
+  try {
+    const thumb = await renderVariant(bmp, 560, 0.72);
+    const preview = await renderVariant(bmp, 1600, 0.8);
+    return { w: bmp.width, h: bmp.height, thumb, preview };
+  } finally { bmp.close?.(); }
+}
+
+async function upload(all) {
+  if (uploading) return toast("Espera a que termine la subida actual");
+  // la marca de agua usa Space Grotesk; si la fuente tarda, sigue con la del sistema
+  await Promise.race([document.fonts?.load('700 20px "Space Grotesk"').catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+  const files = all.filter((f) => /^image\/(jpeg|png|webp)$/.test(f.type));
+  if (files.length < all.length) toast(`${all.length - files.length} archivo(s) omitidos: solo JPG, PNG o WebP`);
+  const have = new Set(CUR.photos.map((p) => p.filename));
+  const queue = files.filter((f) => !have.has(f.name));
+  const dupes = files.length - queue.length;
+  if (!queue.length) { if (dupes) toast("Esas fotos ya estaban subidas"); return; }
+  const total = queue.length, sid = CUR.session.id;
+  let done = 0, failed = [];
+  uploading = true;
+  $("#prog").hidden = false;
+  const tick = () => {
+    $("#progFill").style.transform = `scaleX(${done / total})`;
+    $("#progTxt").textContent = `Subiendo ${done} de ${total}…${failed.length ? ` (${failed.length} con error)` : ""}`;
+  };
+  tick();
+  const workerFn = async () => {
+    while (queue.length) {
+      const f = queue.shift();
+      try {
+        const v = await processFile(f);
+        const fd = new FormData();
+        fd.append("filename", f.name);
+        fd.append("w", v.w);
+        fd.append("h", v.h);
+        fd.append("thumb", v.thumb, "t.jpg");
+        fd.append("preview", v.preview, "p.jpg");
+        await api(`/api/admin/sessions/${sid}/photos`, { method: "POST", body: fd });
+      } catch (e) { console.error(f.name, e); failed.push(f.name); }
+      done++;
+      tick();
+    }
+  };
+  await Promise.all([workerFn(), workerFn(), workerFn()]);
+  uploading = false;
+  toast(failed.length ? `Listo, pero ${failed.length} foto(s) fallaron: vuelve a subirlas` : `${plural(total, "foto subida", "fotos subidas")}${dupes ? ` (${dupes} ya estaban)` : ""}`);
+  if (failed.length) console.warn("Fallaron:", failed);
+  if (location.hash === "#/s/" + sid) sessionView(sid);
+}
+
+// ------------------------------------------------------------ precios
+function pkRow(p = { name: "", photos: "", price: "" }) {
+  return `<div class="pk">
+    <input class="pn" name="pn" placeholder="Ej: +5 fotos" value="${esc(p.name)}" aria-label="Nombre del paquete">
+    <input name="pp" type="number" min="0" placeholder="Fotos extra" value="${esc(p.photos)}" aria-label="Fotos extra (0 = todas)">
+    <input name="pr" type="number" min="0" step="1000" placeholder="Precio" value="${esc(p.price)}" aria-label="Precio">
+    <button type="button" class="rm" aria-label="Quitar paquete">×</button></div>`;
+}
+
+function readPrices() {
+  const f = $("#pf");
+  return {
+    included: +f.included.value || 0,
+    single_price: +f.single_price.value || 0,
+    packages: $$("#pks .pk").map((r) => ({ name: r.querySelector("[name=pn]").value.trim(), photos: +r.querySelector("[name=pp]").value || 0, price: +r.querySelector("[name=pr]").value || 0 }))
+      .filter((p) => p.name || p.price),
+    payment_info: f.payment_info.value,
+    whatsapp: f.whatsapp.value,
+  };
+}
+
+function previewPrices() {
+  const cfg = readPrices();
+  const inc = cfg.included;
+  const rows = [];
+  for (let n = inc + 1; n <= inc + 12; n++) {
+    const q = quote(n, inc, cfg);
+    rows.push(`<tr><td>${n} fotos</td><td>${q.extra}</td><td class="muted">${q.items.map((it) => esc(it.name) + (it.qty > 1 ? " × " + it.qty : "")).join(" + ") || "—"}</td><td class="r">${q.priced ? money(q.total) : "Sin precio"}</td></tr>`);
+  }
+  $("#pv").innerHTML = `<table><thead><tr><th>Si elige</th><th>Extra</th><th>Se cobra como</th><th class="r">Total extra</th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
+}
+
+function pricesView() {
+  const s = SET;
+  app.innerHTML = `<h1>Precios y pago</h1>
+    <form id="pf">
+      <section class="card"><h2>Fotos incluidas</h2>
+        <div class="row">
+          <label class="field sm" style="flex-basis:160px"><span>Incluidas por sesión</span><input type="number" name="included" min="0" value="${s.included}"></label>
+          <label class="field" style="max-width:240px"><span>Precio por foto extra suelta</span><input type="number" name="single_price" min="0" step="1000" value="${s.single_price || ""}" placeholder="0 = no se vende suelta"></label>
+        </div>
+        <p class="hint">Las incluidas son el valor por defecto de cada sesión nueva; puedes cambiarlo en cada sesión.</p>
+      </section>
+      <section class="card"><h2>Paquetes de fotos extra</h2>
+        <div class="pk pk-head"><span>Nombre que ve el cliente</span><span>Fotos extra</span><span>Precio (COP)</span><span></span></div>
+        <div id="pks">${s.packages.map(pkRow).join("")}</div>
+        <button type="button" class="btn ghost" id="addPk">+ Agregar paquete</button>
+        <p class="hint">Pon 0 en “Fotos extra” para un paquete de <b>todas las fotos</b> de la sesión. El sistema le cobra al cliente la combinación más barata de paquetes y fotos sueltas.</p>
+      </section>
+      <section class="card"><h2>Así se calcularía</h2><div id="pv"></div></section>
+      <section class="card"><h2>Pago y contacto</h2>
+        <label class="field"><span>Datos de pago (los ve el cliente después de enviar su selección, si tiene fotos extra)</span><textarea name="payment_info" rows="4" placeholder="Nequi: 320 371 2824&#10;Bancolombia ahorros: 000-000000-00 · Julián Delgado">${esc(s.payment_info)}</textarea></label>
+        <label class="field" style="max-width:260px;margin-top:12px"><span>WhatsApp (con 57 adelante)</span><input name="whatsapp" inputmode="numeric" value="${esc(s.whatsapp)}"></label>
+      </section>
+      <button class="btn">Guardar precios</button>
+    </form>`;
+  const f = $("#pf");
+  $("#addPk").onclick = () => { $("#pks").insertAdjacentHTML("beforeend", pkRow()); $("#pks .pk:last-child input").focus(); };
+  $("#pks").onclick = (e) => { if (e.target.closest(".rm")) { e.target.closest(".pk").remove(); previewPrices(); } };
+  f.addEventListener("input", previewPrices);
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      SET = await api("/api/admin/settings", { method: "PUT", body: JSON.stringify(readPrices()) });
+      toast("Precios guardados");
+      pricesView();
+    } catch (err) { toast(err.message); }
+  };
+  previewPrices();
+}
+
+boot();
+</script>
+</body>
+</html>
