@@ -251,7 +251,7 @@ function searchView() {
   app.innerHTML = `<section class="hero">
     <p class="mono muted">(01) — Tu sesión</p>
     <h1>Elige tus<br><span class="c-yellow">fotos favoritas</span></h1>
-    <p class="lead">Escribe tu nombre o el de tu mascota para encontrar las fotos de tu sesión.</p>
+    <p class="lead">Escribe tu nombre o el de tu mascota para ver todas las fotos de tu sesión. Las que elijas son las que edito y te entrego.</p>
     <label class="search"><span class="sr-only">Buscar sesión</span><input id="q" type="search" placeholder="Ej: Laura o Toby" autocomplete="off" enterkeyhint="search"></label>
     <ul class="results" id="results" aria-live="polite"></ul>
   </section>`;
@@ -310,13 +310,13 @@ function renderGallery() {
   const name = s.pet || s.client;
   const back = `<p class="mono muted"><a href="#">← Buscar</a>${s.session_date ? " · " + esc(fmtDate(s.session_date)) : ""}</p>`;
   if (!S.photos.length) {
-    app.innerHTML = `<section class="hero">${back}<h1>${esc(name)}</h1><p class="lead">Todavía estoy editando las fotos de esta sesión. Te aviso por WhatsApp cuando estén listas.</p></section>`;
+    app.innerHTML = `<section class="hero">${back}<h1>${esc(name)}</h1><p class="lead">Todavía estoy subiendo las fotos de esta sesión. Te aviso por WhatsApp cuando estén listas para elegir.</p></section>`;
     $("#bar").hidden = true;
     return;
   }
   const intro = locked()
     ? "Ya enviaste tu selección. Si quieres cambiar algo, escríbeme por WhatsApp."
-    : `Toca el corazón en las fotos que más te gusten. Tu sesión incluye <b>${plural(s.included, "foto", "fotos")}</b>${hasPricing() ? "; si eliges más, se suman como extra." : "."}`;
+    : `Estas son todas las fotos de la sesión, todavía <b>sin editar</b>: las que elijas son las que edito (color, luz y retoque) y te entrego. Toca el corazón en tus favoritas. Tu sesión incluye <b>${plural(s.included, "foto", "fotos")}</b>${hasPricing() ? "; si eliges más, se suman como extra." : "."}`;
   const favs = selCount();
   app.innerHTML = `<section class="ghead">${back}
       <h1>${esc(name)}${s.pet ? ` <span class="muted">& ${esc(s.client)}</span>` : ""}</h1>
@@ -480,7 +480,7 @@ function openReview() {
     const left = s.included - n;
     tail = `${left > 0 ? `<p class="ok small">Aún puedes elegir ${plural(left, "foto más", "fotos más")} sin costo.</p>` : ""}
       <label class="field"><span class="mono muted">Comentario (opcional)</span><textarea id="note" rows="3" maxlength="1000" placeholder="Ej: la foto 12 en blanco y negro, por favor">${esc(s.note)}</textarea></label>
-      <p class="muted small">Cuando envíes tu selección ya no podrás cambiarla desde aquí.</p>
+      <p class="muted small">Cuando envíes tu selección empiezo a editar esas fotos, así que ya no podrás cambiarla desde aquí.</p>
       <div class="actions"><button class="btn ghost" data-close>Seguir eligiendo</button><button class="btn" id="send">Enviar selección</button></div>`;
   }
   $("#reviewBody").innerHTML = `<h2>${locked() ? "Tu selección" : "Revisa tu selección"}</h2>

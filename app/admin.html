@@ -298,9 +298,9 @@ function clientMessage(s) {
   const first = s.client.split(/\s+/)[0];
   const name = s.pet || s.client;
   const extra = quote(s.included + 1, s.included, SET).priced ? " Si quieres más, la página te muestra el valor de las extra." : "";
-  return `¡Hola ${first}! 📸 Ya están listas las fotos de la sesión${s.pet ? " de " + s.pet : ""}.\n\n` +
-    `Entra a ${location.origin} y busca "${name}". Toca el corazón ♥ en tus favoritas: tu sesión incluye ${plural(s.included, "foto", "fotos")}.${extra}\n\n` +
-    `Cuando termines, toca "Enviar selección".`;
+  return `¡Hola ${first}! 📸 Ya subí todas las fotos de la sesión${s.pet ? " de " + s.pet : ""}, todavía sin editar.\n\n` +
+    `Entra a ${location.origin} y busca "${name}". Toca el corazón ♥ en tus favoritas: esas son las que edito y te entrego. Tu sesión incluye ${plural(s.included, "foto", "fotos")}.${extra}\n\n` +
+    `Cuando termines, toca "Enviar selección" y empiezo a editarlas.`;
 }
 
 async function sessionView(id) {
@@ -338,6 +338,7 @@ function renderSession() {
       </div>
     </section>
     <section class="card"><h2>Fotos <span class="muted">(${photos.length})</span></h2>
+      <p class="hint" style="margin:-6px 0 12px">Sube la sesión completa sin editar; el cliente elige y tú editas solo esas.</p>
       <label class="drop" id="drop"><input type="file" id="files" multiple accept="image/jpeg,image/png,image/webp" hidden>
         <b>Arrastra las fotos aquí</b>
         <span class="muted small">o haz clic para elegirlas · JPG, PNG o WebP. Se suben reducidas y con marca de agua; los originales no salen de tu computador. Si subes una foto con un nombre que ya está, se omite.</span>
@@ -446,7 +447,7 @@ async function upload(all) {
   const dupes = files.length - queue.length;
   if (!queue.length) { if (dupes) toast("Esas fotos ya estaban subidas"); return; }
   const total = queue.length, sid = CUR.session.id;
-  let done = 0, failed = [];
+  let done = 0, failed = [], small = 0;
   uploading = true;
   $("#prog").hidden = false;
   const tick = () => {
@@ -465,7 +466,8 @@ async function upload(all) {
         fd.append("h", v.h);
         fd.append("thumb", v.thumb, "t.jpg");
         fd.append("preview", v.preview, "p.jpg");
-        await api(`/api/admin/sessions/${sid}/photos`, { method: "POST", body: fd });
+        const r = await api(`/api/admin/sessions/${sid}/photos`, { method: "POST", body: fd });
+        if (r.preview === false) small++;
       } catch (e) { console.error(f.name, e); failed.push(f.name); }
       done++;
       tick();
@@ -475,6 +477,7 @@ async function upload(all) {
   uploading = false;
   toast(failed.length ? `Listo, pero ${failed.length} foto(s) fallaron: vuelve a subirlas` : `${plural(total, "foto subida", "fotos subidas")}${dupes ? ` (${dupes} ya estaban)` : ""}`);
   if (failed.length) console.warn("Fallaron:", failed);
+  if (small) setTimeout(() => toast(`${plural(small, "foto quedó", "fotos quedaron")} solo en tamaño mediano: se llegó al límite diario de Cloudflare. El cliente igual puede verlas y elegirlas.`), 3200);
   if (location.hash === "#/s/" + sid) sessionView(sid);
 }
 
