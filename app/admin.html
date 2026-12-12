@@ -424,7 +424,10 @@ function renderVariant(bmp, max, quality) {
   x.imageSmoothingQuality = "high";
   x.drawImage(bmp, 0, 0, w, h);
   watermark(x, w, h);
-  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("No se pudo procesar"))), "image/jpeg", quality));
+  // WebP pesa ~20 % menos; si el navegador no sabe generarlo (p. ej. Safari) devuelve PNG, y ahí usamos JPEG
+  const encode = (type) => new Promise((res) => c.toBlob(res, type, quality));
+  return encode("image/webp").then((b) => (b && b.type === "image/webp" ? b : encode("image/jpeg")))
+    .then((b) => b || Promise.reject(new Error("No se pudo procesar")));
 }
 
 async function processFile(file) {
@@ -464,8 +467,8 @@ async function upload(all) {
         fd.append("filename", f.name);
         fd.append("w", v.w);
         fd.append("h", v.h);
-        fd.append("thumb", v.thumb, "t.jpg");
-        fd.append("preview", v.preview, "p.jpg");
+        fd.append("thumb", v.thumb, "t");
+        fd.append("preview", v.preview, "p");
         const r = await api(`/api/admin/sessions/${sid}/photos`, { method: "POST", body: fd });
         if (r.preview === false) small++;
       } catch (e) { console.error(f.name, e); failed.push(f.name); }
