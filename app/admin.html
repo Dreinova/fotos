@@ -166,6 +166,28 @@ function quote(n, included, cfg) {
   return res;
 }
 
+// Oferta para subir de nivel: con n fotos elegidas, ¿hay una combinación mejor a poca distancia?
+// Solo cuenta si la diferencia es menor que una foto suelta y cada foto ganada sale más barata que una suelta.
+// Devuelve { more, add, total } (more = fotos que gana, add = cuánto paga de más) o null.
+function upsell(n, included, cfg, available = Infinity) {
+  const cur = quote(n, included, cfg);
+  if (!cur.extra || !cur.priced || cur.all) return null;
+  const single = Number(cfg.single_price) || 0;
+  const cap = single > 0 ? single : Infinity;
+  const have = n + cur.spare;
+  let best = null;
+  for (let k = 1; k <= 12 && n + k <= available; k++) {
+    const q = quote(n + k, included, cfg);
+    if (!q.priced) break;
+    const add = q.total - cur.total;
+    const more = q.all ? Math.max(0, available - have) : Math.min(n + k + q.spare, available) - have;
+    if (add <= 0 || more <= 0 || add >= cap || add / more >= cap) continue;
+    const per = add / more;
+    if (!best || per < best.per || (per === best.per && more > best.more)) best = { more, add, total: q.total, per };
+  }
+  return best && { more: best.more, add: best.add, total: best.total };
+}
+
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -513,10 +535,10 @@ function previewPrices() {
   const inc = cfg.included;
   const rows = [];
   for (let n = inc + 1; n <= inc + 12; n++) {
-    const q = quote(n, inc, cfg);
-    rows.push(`<tr><td>${n} fotos</td><td>${q.extra}</td><td class="muted">${q.items.map((it) => esc(it.name) + (it.qty > 1 ? " × " + it.qty : "")).join(" + ") || "—"}</td><td class="r">${q.priced ? money(q.total) : "Sin precio"}</td></tr>`);
+    const q = quote(n, inc, cfg), u = upsell(n, inc, cfg);
+    rows.push(`<tr><td>${n} fotos</td><td>${q.extra}</td><td class="muted">${q.items.map((it) => esc(it.name) + (it.qty > 1 ? " × " + it.qty : "")).join(" + ") || "—"}${q.spare ? ` (+${q.spare} sin costo)` : ""}</td><td class="r">${q.priced ? money(q.total) : "Sin precio"}</td><td class="muted">${u ? `+${u.more} por ${money(u.add)}` : ""}</td></tr>`);
   }
-  $("#pv").innerHTML = `<table><thead><tr><th>Si elige</th><th>Extra</th><th>Se cobra como</th><th class="r">Total extra</th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
+  $("#pv").innerHTML = `<table><thead><tr><th>Si elige</th><th>Extra</th><th>Se cobra como</th><th class="r">Total extra</th><th>Oferta que ve</th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
 }
 
 function pricesView() {

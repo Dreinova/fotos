@@ -75,6 +75,14 @@ h1 { font-size: clamp(40px, 8vw, 96px); line-height: .95; letter-spacing: -.04em
 
 .bar { position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 20; max-width: 720px; margin: 0 auto; background: rgba(20, 20, 20, .92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--line); border-radius: 18px; padding: 12px 12px 12px 20px; display: flex; align-items: center; gap: 14px; }
 .bar[hidden] { display: none; }
+.bar { flex-wrap: wrap; }
+.nudge { flex: 1 1 100%; order: -1; display: flex; align-items: center; gap: 10px; text-align: left; background: rgba(253, 205, 18, .1); border: 1px solid rgba(253, 205, 18, .35); color: var(--ink); border-radius: 12px; padding: 10px 14px; font-size: 14px; line-height: 1.35; animation: nudge-in .35s cubic-bezier(.2, .7, .2, 1); }
+.nudge[hidden] { display: none; }
+.nudge b { color: var(--yellow); }
+.nudge__go { margin-left: auto; white-space: nowrap; font-weight: 700; color: var(--yellow); }
+@keyframes nudge-in { from { opacity: 0; transform: translateY(6px); } }
+.offer { background: rgba(253, 205, 18, .08); border: 1px solid rgba(253, 205, 18, .3); border-radius: 12px; padding: 12px 14px; margin: 0 0 12px; font-size: 15px; }
+.offer b { color: var(--yellow); }
 .bar__info { flex: 1; min-width: 0; font-size: 15px; }
 .bar__track { height: 3px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 8px; }
 .bar__fill { height: 100%; background: var(--green); transform-origin: left; transform: scaleX(0); transition: transform .35s; }
@@ -138,6 +146,7 @@ textarea:focus { outline: none; border-color: var(--yellow); }
 <main id="app"></main>
 
 <div class="bar" id="bar" hidden>
+  <button class="nudge" id="nudge" hidden></button>
   <div class="bar__info"><div id="barText"></div><div class="bar__track"><div class="bar__fill" id="barFill"></div></div></div>
   <button class="btn" id="barBtn">Revisar y enviar</button>
 </div>
@@ -201,6 +210,28 @@ function quote(n, included, cfg) {
   res.total = best;
   res.items = items;
   return res;
+}
+
+// Oferta para subir de nivel: con n fotos elegidas, ¿hay una combinación mejor a poca distancia?
+// Solo cuenta si la diferencia es menor que una foto suelta y cada foto ganada sale más barata que una suelta.
+// Devuelve { more, add, total } (more = fotos que gana, add = cuánto paga de más) o null.
+function upsell(n, included, cfg, available = Infinity) {
+  const cur = quote(n, included, cfg);
+  if (!cur.extra || !cur.priced || cur.all) return null;
+  const single = Number(cfg.single_price) || 0;
+  const cap = single > 0 ? single : Infinity;
+  const have = n + cur.spare;
+  let best = null;
+  for (let k = 1; k <= 12 && n + k <= available; k++) {
+    const q = quote(n + k, included, cfg);
+    if (!q.priced) break;
+    const add = q.total - cur.total;
+    const more = q.all ? Math.max(0, available - have) : Math.min(n + k + q.spare, available) - have;
+    if (add <= 0 || more <= 0 || add >= cap || add / more >= cap) continue;
+    const per = add / more;
+    if (!best || per < best.per || (per === best.per && more > best.more)) best = { more, add, total: q.total, per };
+  }
+  return best && { more: best.more, add: best.add, total: best.total };
 }
 
 
@@ -395,7 +426,33 @@ function updateBar() {
   const b = $("#barBtn");
   b.textContent = locked() ? "Ver resumen" : "Revisar y enviar";
   b.disabled = !locked() && n === 0;
+  const off = locked() ? null : offer();
+  const nu = $("#nudge"), key = off ? `${n}:${off.more}:${off.add}` : "";
+  nu.hidden = !off;
+  if (off && nu.dataset.key !== key) {
+    nu.dataset.key = key;
+    nu.innerHTML = `<span>¡Llévate ${plural(off.more, "foto más", "fotos más")}! Por solo <b>${money(off.add)}</b> adicionales.</span><span class="nudge__go">Elegir →</span>`;
+    nu.setAttribute("aria-label", `Por ${money(off.add)} más te llevas ${plural(off.more, "foto más", "fotos más")}. Elegir.`);
+  }
+  if (!off) nu.dataset.key = "";
 }
+// Oferta para subir de paquete; usa el mismo cálculo que el total (quote).
+function offer() {
+  const s = S.session;
+  return upsell(selCount(), s.included, S.pricing, S.photos.length);
+}
+function offerText(off) {
+  const n = selCount(), ex = n - S.session.included;
+  return `Por solo <b>${money(off.add)}</b> más te llevas <b>${ex + off.more} fotos extra</b> en vez de ${ex} (total ${money(off.total)}).`;
+}
+$("#nudge").onclick = () => {
+  const off = offer();
+  if (!off) return;
+  if (onlyFav) { onlyFav = false; renderGallery(); }
+  const free = document.querySelector(".tile:not(.on)");
+  free?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+  toast(`Elige ${plural(off.more, "foto más", "fotos más")}: tu total queda en ${money(off.total)}.`);
+};
 $("#barBtn").onclick = () => openReview();
 
 // ------------------------------------------------------------ lightbox
@@ -485,7 +542,8 @@ function openReview() {
       <div class="actions"><button class="btn ghost" data-close>Cerrar</button><a class="btn wa" target="_blank" rel="noopener" href="${waLink(q)}">Avisar por WhatsApp</a></div>`;
   } else {
     const left = s.included - n;
-    tail = `${left > 0 ? `<p class="ok small">Aún puedes elegir ${plural(left, "foto más", "fotos más")} sin costo.</p>` : ""}
+    const off = offer();
+    tail = `${off ? `<p class="offer">¡Llévate ${plural(off.more, "foto más", "fotos más")}! ${offerText(off)}</p>` : ""}${left > 0 ? `<p class="ok small">Aún puedes elegir ${plural(left, "foto más", "fotos más")} sin costo.</p>` : ""}
       <label class="field"><span class="mono muted">Comentario (opcional)</span><textarea id="note" rows="3" maxlength="1000" placeholder="Ej: la foto 12 en blanco y negro, por favor">${esc(s.note)}</textarea></label>
       <p class="muted small">Cuando envíes tu selección empiezo a editar esas fotos, así que ya no podrás cambiarla desde aquí.</p>
       <div class="actions"><button class="btn ghost" data-close>Seguir eligiendo</button><button class="btn" id="send">Enviar selección</button></div>`;
