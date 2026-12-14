@@ -72,6 +72,8 @@ h1 { font-size: clamp(40px, 8vw, 96px); line-height: .95; letter-spacing: -.04em
 .heart:active { transform: scale(.88); }
 .heart:disabled { cursor: default; }
 .tile .heart:disabled:not([aria-pressed="true"]) { display: none; }
+.pmark { position: absolute; right: 8px; top: 8px; display: flex; align-items: center; gap: 5px; background: var(--yellow); color: #0a0a0a; font: 700 10px/1 var(--mono); letter-spacing: .06em; padding: 5px 8px; border-radius: 99px; pointer-events: none; }
+.pmark svg, .lbprint svg, .pthumb .pm svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; }
 
 .bar { position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 20; max-width: 720px; margin: 0 auto; background: rgba(20, 20, 20, .92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--line); border-radius: 18px; padding: 12px 12px 12px 20px; display: flex; align-items: center; gap: 14px; }
 .bar[hidden] { display: none; }
@@ -104,6 +106,11 @@ h1 { font-size: clamp(40px, 8vw, 96px); line-height: .95; letter-spacing: -.04em
 .lb__nav:hover { background: rgba(255, 255, 255, .16); }
 .lb__prev { left: 14px; } .lb__next { right: 14px; }
 .lb__bottom { display: flex; justify-content: center; padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); }
+.lb__bottom { gap: 10px; flex-wrap: wrap; }
+.lbprint { display: flex; gap: 10px; align-items: center; padding: 12px 22px; border-radius: 99px; border: 1px solid var(--line); font-weight: 500; }
+.lbprint svg { width: 20px; height: 20px; }
+.lbprint[aria-pressed="true"] { background: var(--yellow); color: #0a0a0a; border-color: var(--yellow); }
+.lbprint[hidden] { display: none; }
 .lb .heart { position: static; width: auto; height: auto; border-radius: 99px; padding: 12px 24px; display: flex; gap: 10px; align-items: center; font-weight: 500; border: 1px solid var(--line); }
 @media (max-width: 640px) { .lb__nav { display: none; } }
 
@@ -113,6 +120,12 @@ dialog::backdrop { background: rgba(0, 0, 0, .72); }
 .dlg h2 { margin: 0 0 16px; font-size: 28px; letter-spacing: -.02em; line-height: 1.1; }
 .thumbs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 16px; }
 .thumbs img { height: 72px; width: auto; border-radius: 6px; flex: none; }
+.pthumb { position: relative; flex: none; border-radius: 8px; padding: 0; }
+.pthumb img { display: block; }
+.pthumb .pm { position: absolute; right: 4px; bottom: 4px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: rgba(10, 10, 10, .7); color: #fff; }
+.pthumb[aria-pressed="true"] { outline: 3px solid var(--yellow); outline-offset: -3px; }
+.pthumb[aria-pressed="true"] .pm { background: var(--yellow); color: #0a0a0a; }
+.printhint { margin: -6px 0 14px; font-size: 14px; color: var(--soft); }
 .sum { margin: 0 0 16px; }
 .sum div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .sum dt { color: var(--soft); }
@@ -158,7 +171,8 @@ textarea:focus { outline: none; border-color: var(--yellow); }
     <img id="lbImg" alt="" draggable="false">
     <button class="lb__nav lb__next" id="lbNext" aria-label="Siguiente">→</button>
   </div>
-  <div class="lb__bottom"><button class="heart" id="lbHeart" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.1C1 8.4 3.2 4.5 7 4.5c2.1 0 3.6 1.1 5 2.9 1.4-1.8 2.9-2.9 5-2.9 3.8 0 6 3.9 4.5 7.4C19.5 16.4 12 21 12 21z"/></svg><span id="lbHeartTxt">Elegir esta foto</span></button></div>
+  <div class="lb__bottom"><button class="heart" id="lbHeart" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.1C1 8.4 3.2 4.5 7 4.5c2.1 0 3.6 1.1 5 2.9 1.4-1.8 2.9-2.9 5-2.9 3.8 0 6 3.9 4.5 7.4C19.5 16.4 12 21 12 21z"/></svg><span id="lbHeartTxt">Elegir esta foto</span></button>
+    <button class="lbprint" id="lbPrint" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z"/></svg><span id="lbPrintTxt">Imprimir</span></button></div>
 </div>
 
 <dialog id="review"><div class="dlg" id="reviewBody"></div></dialog>
@@ -234,6 +248,14 @@ function upsell(n, included, cfg, available = Infinity) {
   return best && { more: best.more, add: best.add, total: best.total };
 }
 
+// Fotos impresas: las incluidas en la sesión no se cobran; cada una adicional vale print_price.
+function printQuote(n, included, cfg) {
+  const price = Number(cfg.print_price) || 0;
+  const inc = Math.min(n, Math.max(0, Number(included) || 0));
+  const extra = n - inc;
+  return { n, included: inc, extra, price, total: extra * price };
+}
+
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
@@ -264,6 +286,11 @@ let onlyFav = false;
 let warnedExtra = false;
 
 const selCount = () => S.photos.filter((p) => p.selected).length;
+const printCount = () => S.photos.filter((p) => p.prints).length;
+const canPrint = () => (Number(S.pricing.print_price) || 0) > 0 || (S.session.prints_included || 0) > 0;
+const printSize = () => S.pricing.print_size || "10x15 cm";
+const pquote = () => printQuote(printCount(), S.session.prints_included || 0, S.pricing);
+const PRINTER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z"/></svg>';
 const locked = () => S.session.status !== "open";
 const hasPricing = () => quote(S.session.included + 1, S.session.included, S.pricing).priced;
 
@@ -339,6 +366,7 @@ function tile(p, i) {
   return `<li class="tile${p.selected ? " on" : ""}" data-i="${i}" style="flex-grow:${(r * 100).toFixed(1)};flex-basis:${Math.round(r * tileH())}px;aspect-ratio:${w}/${h}">
     <img src="/img/${p.id}/t" alt="Foto ${i + 1}" loading="lazy" draggable="false">
     <span class="num mono">${String(i + 1).padStart(2, "0")}</span>
+    ${p.prints ? `<span class="pmark">${PRINTER}IMPRESA</span>` : ""}
     <button class="heart" aria-label="Elegir foto ${i + 1}" aria-pressed="${!!p.selected}" ${locked() ? "disabled" : ""}>${HEART}</button>
   </li>`;
 }
@@ -354,7 +382,7 @@ function renderGallery() {
   }
   const intro = locked()
     ? "Ya enviaste tu selección. Si quieres cambiar algo, escríbeme por WhatsApp."
-    : `Estas son todas las fotos de la sesión, todavía <b>sin editar</b>: las que elijas son las que edito (color, luz y retoque) y te entrego. Toca el corazón en tus favoritas. Tu sesión incluye <b>${plural(s.included, "foto", "fotos")}</b>${hasPricing() ? "; si eliges más, se suman como extra." : "."}`;
+    : `Estas son todas las fotos de la sesión, todavía <b>sin editar</b>: las que elijas son las que edito (color, luz y retoque) y te entrego. Toca el corazón en tus favoritas. Tu sesión incluye <b>${plural(s.included, "foto", "fotos")}</b>${hasPricing() ? "; si eliges más, se suman como extra." : "."}${canPrint() ? ` Si quieres alguna <b>impresa (${esc(printSize())})</b>, ábrela y toca “Imprimir”${s.prints_included ? `: tu sesión incluye ${plural(s.prints_included, "impresa", "impresas")}` : ""}.` : ""}`;
   const favs = selCount();
   app.innerHTML = `<section class="ghead">${back}
       <h1>${esc(name)}${s.pet ? ` <span class="muted">& ${esc(s.client)}</span>` : ""}</h1>
@@ -381,6 +409,9 @@ function refreshTile(i) {
   if (li) {
     li.classList.toggle("on", !!p.selected);
     li.querySelector(".heart").setAttribute("aria-pressed", !!p.selected);
+    const pm = li.querySelector(".pmark");
+    if (p.prints && !pm) li.querySelector(".num").insertAdjacentHTML("afterend", `<span class="pmark">${PRINTER}IMPRESA</span>`);
+    else if (!p.prints && pm) pm.remove();
   }
   const fav = $("#fav");
   if (fav) {
@@ -395,10 +426,13 @@ async function toggle(i) {
   if (locked()) return;
   const p = S.photos[i];
   const v = !p.selected;
+  const hadPrint = p.prints;
   p.selected = v ? 1 : 0;
+  if (!v) p.prints = 0;
   refreshTile(i);
   updateBar();
-  if (v && !warnedExtra && selCount() > S.session.included) {
+  if (!v && hadPrint) toast("También la quité de las fotos para imprimir.");
+  else if (v && !warnedExtra && selCount() > S.session.included) {
     warnedExtra = true;
     toast(hasPricing() ? "Ya pasaste las fotos incluidas: esta se suma como extra." : "Ya pasaste las fotos incluidas: esta cuenta como extra.");
   }
@@ -406,6 +440,7 @@ async function toggle(i) {
     await api(`/api/session/${S.session.id}/select`, { method: "POST", body: JSON.stringify({ photo_id: p.id, selected: v }) });
   } catch (e) {
     p.selected = v ? 0 : 1;
+    p.prints = hadPrint;
     refreshTile(i);
     updateBar();
     toast(e.message);
@@ -413,14 +448,38 @@ async function toggle(i) {
   }
 }
 
+async function togglePrint(i) {
+  if (locked() || !canPrint()) return;
+  const p = S.photos[i];
+  const v = !p.prints, wasSel = p.selected;
+  p.prints = v ? 1 : 0;
+  if (v) p.selected = 1;
+  refreshTile(i);
+  updateBar();
+  if (v && !wasSel) toast("La agregué a tus elegidas: la edito antes de imprimirla.");
+  try {
+    await api(`/api/session/${S.session.id}/print`, { method: "POST", body: JSON.stringify({ photo_id: p.id, print: v }) });
+  } catch (e) {
+    p.prints = v ? 0 : 1;
+    p.selected = wasSel;
+    refreshTile(i);
+    updateBar();
+    toast(e.message);
+  }
+  if ($("#review").open) openReview();
+}
+
 function updateBar() {
   const bar = $("#bar");
   if (!S || !S.photos.length) { bar.hidden = true; return; }
   bar.hidden = false;
   const s = S.session, n = selCount(), q = quote(n, s.included, S.pricing);
+  const pq = pquote(), np = pq.n;
+  const prints = np ? ` · ${plural(np, "impresa", "impresas")}` : "";
+  const total = (q.priced ? q.total : 0) + pq.total;
   $("#barText").innerHTML = n <= s.included
-    ? `<b>${n}</b> de ${s.included} incluidas`
-    : `<b>${n}</b> fotos · ${q.extra} extra${q.priced ? ` · <b class="c-yellow">${money(q.total)}</b>` : ""}${q.spare ? ` · <span class="ok">+${q.spare} sin costo</span>` : ""}`;
+    ? `<b>${n}</b> de ${s.included} incluidas${prints}${pq.total ? ` · <b class="c-yellow">${money(total)}</b>` : ""}`
+    : `<b>${n}</b> fotos · ${q.extra} extra${prints}${q.priced ? ` · <b class="c-yellow">${money(total)}</b>` : ""}${q.spare ? ` · <span class="ok">+${q.spare} sin costo</span>` : ""}`;
   $("#barFill").style.transform = `scaleX(${s.included ? Math.min(1, n / s.included) : 1})`;
   bar.classList.toggle("over", n > s.included);
   const b = $("#barBtn");
@@ -498,6 +557,11 @@ function showLB() {
   h.disabled = locked();
   h.hidden = locked() && !p.selected;
   $("#lbHeartTxt").textContent = p.selected ? "Elegida" : "Elegir esta foto";
+  const pb = $("#lbPrint");
+  pb.hidden = !canPrint() || (locked() && !p.prints);
+  pb.disabled = locked();
+  pb.setAttribute("aria-pressed", !!p.prints);
+  $("#lbPrintTxt").textContent = p.prints ? `Para imprimir (${printSize()})` : `Imprimir ${printSize()}`;
   const v = visible(), k = v.indexOf(lbI);
   for (const j of [v[k - 1], v[k + 1]]) if (j != null) new Image().src = `/img/${S.photos[j].id}/p`;
 }
@@ -509,6 +573,7 @@ $("#lbClose").onclick = closeLB;
 $("#lbPrev").onclick = () => stepLB(-1);
 $("#lbNext").onclick = () => stepLB(1);
 $("#lbHeart").onclick = () => toggle(lbI);
+$("#lbPrint").onclick = () => togglePrint(lbI);
 let tx = null;
 $("#lbStage").addEventListener("touchstart", (e) => { tx = e.touches[0].clientX; }, { passive: true });
 $("#lbStage").addEventListener("touchend", (e) => {
@@ -531,12 +596,17 @@ function waLink(q) {
   const who = s.client + (s.pet ? ` (${s.pet})` : "");
   let msg = `Hola Julián, soy ${who}. Ya elegí mis fotos: ${plural(n, "foto", "fotos")}`;
   if (q.extra) msg += `, ${q.extra} extra${q.priced ? ` por ${money(q.total)}` : ""}`;
+  const pq = pquote();
+  if (pq.n) msg += `, ${plural(pq.n, "impresa", "impresas")}${pq.total ? ` por ${money(pq.total)}` : ""}`;
   return `https://wa.me/${S.whatsapp}?text=${encodeURIComponent(msg + ".")}`;
 }
 
 function openReview() {
-  const s = S.session, n = selCount(), q = quote(n, s.included, S.pricing);
+  const s = S.session, n = selCount(), q = quote(n, s.included, S.pricing), pq = pquote();
+  const draft = $("#note")?.value; // se conserva el comentario al redibujar (p. ej. al marcar una impresa)
+  if (draft != null) s.note = draft;
   const chosen = S.photos.filter((p) => p.selected);
+  const total = (q.priced ? q.total : 0) + pq.total;
   const rows = [
     `<div><dt>Fotos elegidas</dt><dd>${n}</dd></div>`,
     `<div><dt>Incluidas en tu sesión</dt><dd>${Math.min(n, s.included)} de ${s.included}</dd></div>`,
@@ -544,14 +614,21 @@ function openReview() {
   if (q.extra) {
     rows.push(`<div><dt>Fotos extra</dt><dd>${q.extra}</dd></div>`);
     for (const it of q.items) rows.push(`<div class="sub"><dt>${esc(it.name)}${it.qty > 1 ? ` × ${it.qty}` : ""}</dt><dd>${money(it.price * it.qty)}</dd></div>`);
-    rows.push(`<div class="total"><dt>Total a pagar</dt><dd>${q.priced ? money(q.total) : "Te confirmo el valor"}</dd></div>`);
+  }
+  if (pq.n) {
+    rows.push(`<div><dt>Impresas (${esc(printSize())})</dt><dd>${pq.n}</dd></div>`);
+    if (pq.included) rows.push(`<div class="sub"><dt>Incluidas en tu sesión</dt><dd>${pq.included} · ${money(0)}</dd></div>`);
+    if (pq.extra) rows.push(`<div class="sub"><dt>Adicionales${pq.extra > 1 ? ` × ${pq.extra}` : ""}</dt><dd>${money(pq.total)}</dd></div>`);
+  }
+  if (q.extra || pq.total) {
+    rows.push(`<div class="total"><dt>Total a pagar</dt><dd>${q.extra && !q.priced ? "Te confirmo el valor" : money(total)}</dd></div>`);
   }
   const bonus = locked() ? "" : q.all
     ? `<p class="ok small">Con “${esc(q.items[0].name)}” te quedas con todas las fotos de la sesión: puedes elegirlas todas sin pagar más.</p>`
     : q.spare ? `<p class="ok small">Con este paquete puedes elegir ${plural(q.spare, "foto más", "fotos más")} sin costo adicional.</p>` : "";
   let tail;
   if (locked()) {
-    tail = `${q.extra && S.payment_info ? `<div class="pay"><p class="mono muted">Datos de pago</p><p>${esc(S.payment_info).replace(/\n/g, "<br>")}</p></div>` : ""}
+    tail = `${total && S.payment_info ? `<div class="pay"><p class="mono muted">Datos de pago</p><p>${esc(S.payment_info).replace(/\n/g, "<br>")}</p></div>` : ""}
       <div class="actions"><button class="btn ghost" data-close>Cerrar</button><a class="btn wa" target="_blank" rel="noopener" href="${waLink(q)}">Avisar por WhatsApp</a></div>`;
   } else {
     const left = s.included - n;
@@ -562,10 +639,14 @@ function openReview() {
       <div class="actions"><button class="btn ghost" data-close>Seguir eligiendo</button><button class="btn" id="send">Enviar selección</button></div>`;
   }
   $("#reviewBody").innerHTML = `<h2>${locked() ? "Tu selección" : "Revisa tu selección"}</h2>
-    <div class="thumbs">${chosen.map((p) => `<img src="/img/${p.id}/t" alt="" draggable="false">`).join("")}</div>
+    ${!locked() && canPrint()
+      ? `<div class="thumbs">${chosen.map((p) => `<button type="button" class="pthumb" data-print="${S.photos.indexOf(p)}" aria-pressed="${!!p.prints}" aria-label="${p.prints ? "Quitar de impresas" : "Pedir impresa"}"><img src="/img/${p.id}/t" alt="" draggable="false"><span class="pm">${PRINTER}</span></button>`).join("")}</div>
+        <p class="printhint">Toca una foto para pedirla <b>impresa (${esc(printSize())})</b>${s.prints_included ? `: tu sesión incluye ${plural(s.prints_included, "impresa", "impresas")}${S.pricing.print_price ? `, cada adicional vale ${money(S.pricing.print_price)}` : ""}` : S.pricing.print_price ? `: ${money(S.pricing.print_price)} cada una` : ""}.</p>`
+      : `<div class="thumbs">${chosen.map((p) => `<img src="/img/${p.id}/t" alt="" draggable="false">`).join("")}</div>`}
     <dl class="sum">${rows.join("")}</dl>${bonus}${tail}`;
   const dlg = $("#review");
   if (!dlg.open) dlg.showModal();
+  $("#reviewBody").querySelectorAll("[data-print]").forEach((b) => { b.onclick = () => togglePrint(+b.dataset.print); });
   const send = $("#send");
   if (send) send.onclick = async () => {
     send.disabled = true;

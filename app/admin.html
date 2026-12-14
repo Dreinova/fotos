@@ -89,6 +89,7 @@ textarea { resize: vertical; }
 .agrid img { width: 100%; aspect-ratio: 1; object-fit: cover; }
 .agrid .fn { display: block; padding: 6px 8px; font-family: var(--mono); font-size: 10px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agrid .badge { position: absolute; left: 6px; top: 6px; background: var(--red); color: #fff; border-radius: 99px; padding: 1px 8px; font-size: 12px; }
+.agrid .badge.pr { left: auto; right: 40px; background: var(--yellow); color: #0a0a0a; font: 700 10px/18px var(--mono); }
 .agrid .x { position: absolute; right: 6px; top: 6px; width: 28px; height: 28px; border-radius: 50%; background: rgba(10, 10, 10, .7); font-size: 18px; line-height: 1; opacity: 0; transition: opacity .2s; }
 .agrid li:hover .x, .agrid .x:focus-visible { opacity: 1; }
 @media (hover: none) { .agrid .x { opacity: 1; } }
@@ -192,6 +193,14 @@ function upsell(n, included, cfg, available = Infinity) {
     if (!best || per < best.per || (per === best.per && more > best.more)) best = { more, add, total: q.total, per };
   }
   return best && { more: best.more, add: best.add, total: best.total };
+}
+
+// Fotos impresas: las incluidas en la sesión no se cobran; cada una adicional vale print_price.
+function printQuote(n, included, cfg) {
+  const price = Number(cfg.print_price) || 0;
+  const inc = Math.min(n, Math.max(0, Number(included) || 0));
+  const extra = n - inc;
+  return { n, included: inc, extra, price, total: extra * price };
 }
 
 
@@ -309,20 +318,21 @@ async function sessionsView() {
     const list = await api("/api/admin/sessions");
     $("#list").innerHTML = list.length ? list.map((s) => `<a class="item" href="#/s/${s.id}">
         <div><b>${esc(s.pet || s.client)}</b> ${s.pet ? `<span class="muted">· ${esc(s.client)}</span>` : ""}<div class="muted small">${fmtDate(s.session_date)}</div></div>
-        <div class="small counts">${plural(s.photos, "foto", "fotos")} · <b>${s.selected}</b> elegidas</div>
+        <div class="small counts">${plural(s.photos, "foto", "fotos")} · <b>${s.selected}</b> elegidas${s.prints ? ` · <b>${s.prints}</b> ${s.prints === 1 ? "impresa" : "impresas"}` : ""}</div>
         <span class="pill ${s.status}">${STATUS[s.status]}</span></a>`).join("")
       : '<p class="muted">Aún no hay sesiones. Crea la primera arriba.</p>';
   } catch (e) { toast(e.message); }
 }
 
-function quoteHTML(n, included) {
-  const q = quote(n, included, SET);
+function quoteHTML(n, included, np = 0, pinc = 0) {
+  const q = quote(n, included, SET), pq = printQuote(np, pinc, SET);
   return { q, html: `<div class="sum">
       <div><span class="muted small">Elegidas</span><b>${n}</b></div>
       <div><span class="muted small">Incluidas</span><b>${Math.min(n, included)}/${included}</b></div>
       <div><span class="muted small">Extra</span><b>${q.extra}</b></div>
-      <div class="money"><span class="muted small">Total extra</span><b>${q.extra ? (q.priced ? money(q.total) : "Sin precio") : money(0)}</b></div>
-    </div>${q.items.length ? `<p class="breakdown">${q.items.map((it) => `${esc(it.name)}${it.qty > 1 ? " × " + it.qty : ""}: ${money(it.price * it.qty)}`).join(" · ")}</p>` : ""}` };
+      <div><span class="muted small">Impresas</span><b>${np}</b>${pinc ? `<span class="muted small">${pq.included} incluida${pq.included === 1 ? "" : "s"} de ${pinc}</span>` : ""}</div>
+      <div class="money"><span class="muted small">Total a cobrar</span><b>${q.extra && !q.priced ? "Sin precio" : money((q.priced ? q.total : 0) + pq.total)}</b></div>
+    </div>${pq.extra ? `<p class="breakdown">Impresas adicionales × ${pq.extra}: ${money(pq.total)}</p>` : ""}${q.items.length ? `<p class="breakdown">${q.items.map((it) => `${esc(it.name)}${it.qty > 1 ? " × " + it.qty : ""}: ${money(it.price * it.qty)}`).join(" · ")}</p>` : ""}` };
 }
 
 // Número para wa.me: los celulares colombianos (10 dígitos que empiezan por 3) llevan el 57 delante.
@@ -332,8 +342,12 @@ const clientLink = (s) => `${location.origin}/?q=${encodeURIComponent(s.pet || s
 function clientMessage(s) {
   const first = s.client.split(/\s+/)[0];
   const extra = quote(s.included + 1, s.included, SET).priced ? " Si quieres más, la página te muestra el valor de las extra." : "";
+  const size = SET.print_size || "10x15 cm";
+  const prints = s.prints_included
+    ? `\nTambién incluye ${plural(s.prints_included, "foto impresa", "fotos impresas")} (${size}): abre la foto que quieras y toca "Imprimir".`
+    : SET.print_price ? `\nSi quieres alguna impresa (${size}), abre la foto y toca "Imprimir".` : "";
   return `¡Hola ${first}! 📸 Ya subí todas las fotos de la sesión${s.pet ? " de " + s.pet : ""}, todavía sin editar.\n\n` +
-    `Entra aquí para ver tus fotos: ${clientLink(s)}\nToca el corazón ♥ en tus favoritas: esas son las que edito y te entrego. Tu sesión incluye ${plural(s.included, "foto", "fotos")}.${extra}\n\n` +
+    `Entra aquí para ver tus fotos: ${clientLink(s)}\nToca el corazón ♥ en tus favoritas: esas son las que edito y te entrego. Tu sesión incluye ${plural(s.included, "foto", "fotos")}.${extra}${prints}\n\n` +
     `Cuando termines, toca "Enviar selección" y empiezo a editarlas.`;
 }
 
@@ -348,7 +362,8 @@ let onlySel = false;
 function renderSession() {
   const s = CUR.session, photos = CUR.photos;
   const n = photos.filter((p) => p.selected).length;
-  const { html } = quoteHTML(n, s.included);
+  const np = photos.filter((p) => p.prints).length;
+  const { html } = quoteHTML(n, s.included, np, s.prints_included || 0);
   app.innerHTML = `<p><a href="#/sesiones" class="muted" style="text-decoration:none">← Sesiones</a></p>
     <h1>${esc(s.pet || s.client)} ${s.pet ? `<span class="muted">· ${esc(s.client)}</span>` : ""}</h1>
     <section class="card">
@@ -357,6 +372,7 @@ function renderSession() {
         <label class="field"><span>Mascota(s)</span><input name="pet" value="${esc(s.pet)}"></label>
         <label class="field"><span>Fecha</span><input type="date" name="session_date" value="${esc(s.session_date || "")}"></label>
         <label class="field sm"><span>Incluidas</span><input type="number" name="included" min="0" value="${s.included}"></label>
+        <label class="field sm" style="flex-basis:130px"><span>Impresas incluidas</span><input type="number" name="prints_included" min="0" value="${s.prints_included || 0}"></label>
         <label class="field"><span>Teléfono (WhatsApp)</span><input type="tel" name="phone" inputmode="tel" value="${esc(s.phone || "")}" placeholder="320 123 4567"></label>
         <label class="field"><span>Correo</span><input type="email" name="email" value="${esc(s.email || "")}" placeholder="laura@correo.com"></label>
         <label class="field sm" style="flex-basis:140px"><span>Estado</span><select name="status">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === s.status ? "selected" : ""}>${v}</option>`).join("")}</select></label>
@@ -369,6 +385,7 @@ function renderSession() {
       ${s.note ? `<div class="quote-note"><span class="mono muted">Comentario del cliente</span>\n${esc(s.note)}</div>` : ""}
       <div class="actions">
         <button class="btn ghost" id="copyFiles" ${n ? "" : "disabled"}>Copiar nombres de archivo</button>
+        ${np ? `<button class="btn ghost" id="copyPrints">Copiar archivos para imprimir (${np})</button>` : ""}
         ${waNumber(s.phone) ? `<a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/${waNumber(s.phone)}?text=${encodeURIComponent(clientMessage(s))}">Enviar por WhatsApp ↗</a>` : ""}
         ${s.email ? `<a class="btn ghost" href="mailto:${esc(s.email)}?subject=${encodeURIComponent("Tus fotos de la sesión" + (s.pet ? " de " + s.pet : ""))}&body=${encodeURIComponent(clientMessage(s))}">Enviar por correo</a>` : ""}
         <button class="btn ghost" id="copyMsg">Copiar mensaje para el cliente</button>
@@ -387,7 +404,7 @@ function renderSession() {
       <ul class="agrid" id="agrid">${photos.filter((p) => !onlySel || p.selected).map((p) => `<li class="${p.selected ? "on" : ""}">
         <img src="/img/${p.id}/t" alt="" loading="lazy">
         <span class="fn" title="${esc(p.filename)}">${esc(p.filename)}</span>
-        ${p.selected ? '<span class="badge">♥</span>' : ""}
+        ${p.selected ? '<span class="badge">♥</span>' : ""}${p.prints ? '<span class="badge pr">IMPRESA</span>' : ""}
         <button class="x" data-del="${p.id}" title="Eliminar foto" aria-label="Eliminar ${esc(p.filename)}">×</button></li>`).join("")}</ul>
     </section>
     <div class="actions"><button class="btn danger" id="delSession">Eliminar sesión</button></div>`;
@@ -396,12 +413,13 @@ function renderSession() {
     e.preventDefault();
     const f = e.target;
     try {
-      await api("/api/admin/sessions/" + s.id, { method: "PATCH", body: JSON.stringify({ client: f.client.value, pet: f.pet.value, session_date: f.session_date.value, included: f.included.value, status: f.status.value, phone: f.phone.value, email: f.email.value }) });
+      await api("/api/admin/sessions/" + s.id, { method: "PATCH", body: JSON.stringify({ client: f.client.value, pet: f.pet.value, session_date: f.session_date.value, included: f.included.value, prints_included: f.prints_included.value, status: f.status.value, phone: f.phone.value, email: f.email.value }) });
       toast("Guardado");
       sessionView(s.id);
     } catch (err) { toast(err.message); }
   };
   $("#copyFiles").onclick = () => copy(photos.filter((p) => p.selected).map((p) => p.filename).join("\n"), `Copiados ${n} nombres de archivo`);
+  if (np) $("#copyPrints").onclick = () => copy(photos.filter((p) => p.prints).map((p) => p.filename).join("\n"), `Copiados ${np} archivos para imprimir`);
   $("#copyLink").onclick = () => copy(clientLink(s), "Enlace copiado");
   $("#copyMsg").onclick = () => copy(clientMessage(s), "Mensaje copiado: pégalo en WhatsApp");
   $("#delSession").onclick = async () => {
@@ -540,6 +558,8 @@ function readPrices() {
     single_price: +f.single_price.value || 0,
     packages: $$("#pks .pk").map((r) => ({ name: r.querySelector("[name=pn]").value.trim(), photos: +r.querySelector("[name=pp]").value || 0, price: +r.querySelector("[name=pr]").value || 0 }))
       .filter((p) => p.name || p.price),
+    print_price: +f.print_price.value || 0,
+    print_size: f.print_size.value.trim(),
     payment_info: f.payment_info.value,
     whatsapp: f.whatsapp.value,
   };
@@ -554,9 +574,10 @@ async function statsView() {
   const avg = (a, b) => b ? a / b : 0;
   // Resultado de cada sesión enviada: el guardado al enviarla, o calculado con los precios de hoy si no hay.
   const sent = d.sessions.filter((s) => s.status === "submitted" || s.status === "paid").map((s) => {
-    if (s.selected_count != null) return { ...s, n: s.selected_count, extra: s.extra_count, total: s.extra_total || 0, est: false };
-    const q = quote(s.selected, s.included, SET);
-    return { ...s, n: s.selected, extra: q.extra, total: q.priced ? q.total : 0, est: true };
+    if (s.selected_count != null) return { ...s, n: s.selected_count, extra: s.extra_count, xt: s.extra_total || 0, np: s.prints_count || 0, pt: s.prints_total || 0, total: (s.extra_total || 0) + (s.prints_total || 0), est: false };
+    const q = quote(s.selected, s.included, SET), pq = printQuote(s.prints, s.prints_included, SET);
+    const xt = q.priced ? q.total : 0;
+    return { ...s, n: s.selected, extra: q.extra, xt, np: pq.n, pt: pq.total, total: xt + pq.total, est: true };
   });
   const byId = new Map(d.sessions.map((s) => [s.id, s]));
   const sentIds = new Map(sent.map((s) => [s.id, s]));
@@ -564,7 +585,8 @@ async function statsView() {
   const decided = offers.filter((o) => sentIds.has(o.session_id));
   const accepted = decided.filter((o) => sentIds.get(o.session_id).n >= o.n + o.more);
   const pending = offers.length - decided.length;
-  const buyers = sent.filter((s) => s.extra > 0);
+  const buyers = sent.filter((s) => s.total > 0);
+  const printsN = sent.reduce((a, s) => a + s.np, 0), printsRev = sent.reduce((a, s) => a + s.pt, 0);
   const revenue = sent.reduce((a, s) => a + s.total, 0);
   const paid = sent.filter((s) => s.status === "paid").reduce((a, s) => a + s.total, 0);
   const extras = sent.reduce((a, s) => a + s.extra, 0);
@@ -575,17 +597,18 @@ async function statsView() {
     const ok = os.filter((o) => s.n >= o.n + o.more).length;
     return `<tr><td><a href="#/s/${s.id}">${esc(s.pet || s.client)}</a>${s.pet ? ` <span class="muted">· ${esc(s.client)}</span>` : ""}</td>
       <td class="muted">${fmtDate(s.session_date)}</td><td><span class="pill ${s.status}">${STATUS[s.status]}</span></td>
-      <td class="r">${s.n}</td><td class="r">${s.extra}</td><td class="r">${s.total ? money(s.total) : "—"}${s.est ? ' <span class="muted" title="Enviada antes de guardar el resultado: calculado con los precios de hoy">*</span>' : ""}</td>
+      <td class="r">${s.n}</td><td class="r">${s.extra}</td><td class="r">${s.np || "—"}</td><td class="r">${s.total ? money(s.total) : "—"}${s.est ? ' <span class="muted" title="Enviada antes de guardar el resultado: calculado con los precios de hoy">*</span>' : ""}</td>
       <td class="r">${os.length ? `${ok} de ${os.length}` : "—"}</td></tr>`;
   }).join("");
   app.innerHTML = `<h1>Resultados</h1>
     <section class="card"><h2>Ventas de fotos extra</h2>
       <div class="kpis">
         ${k("Sesiones enviadas", sent.length, `de ${d.sessions.filter((s) => s.status !== "archived").length} creadas`)}
-        ${k("Ticket promedio", money(avg(revenue, buyers.length)), `entre las ${buyers.length} que compraron extra (${pct(buyers.length, sent.length)})`, "money")}
+        ${k("Ticket promedio", money(avg(revenue, buyers.length)), `entre las ${buyers.length} que pagaron algo extra (${pct(buyers.length, sent.length)})`, "money")}
         ${k("Fotos extra promedio", avg(extras, sent.length).toLocaleString("es-CO", { maximumFractionDigits: 1 }), `por sesión enviada · ${extras} en total`)}
         ${k("Ingreso por sesión", money(avg(revenue, sent.length)), "extra promedio contando las que no compraron", "money")}
-        ${k("Ingreso extra total", money(revenue), `${money(paid)} ya marcado como pagado`, "money")}
+        ${k("Impresas", printsN, `${money(printsRev)} en impresas adicionales`)}
+        ${k("Ingreso extra total", money(revenue), `fotos extra + impresas · ${money(paid)} ya pagado`, "money")}
       </div></section>
     <section class="card"><h2>Ofertas para subir de paquete</h2>
       <div class="kpis">
@@ -598,7 +621,7 @@ async function statsView() {
       <p class="hint">Una oferta cuenta como aceptada si el cliente terminó eligiendo al menos las fotos que le ofrecía.</p>
     </section>
     <section class="card"><h2>Por sesión</h2>
-      ${sent.length ? `<div class="tablewrap"><table><thead><tr><th>Sesión</th><th>Fecha</th><th>Estado</th><th class="r">Elegidas</th><th class="r">Extra</th><th class="r">Total extra</th><th class="r">Ofertas aceptadas</th></tr></thead><tbody>${rows}</tbody></table></div>`
+      ${sent.length ? `<div class="tablewrap"><table><thead><tr><th>Sesión</th><th>Fecha</th><th>Estado</th><th class="r">Elegidas</th><th class="r">Extra</th><th class="r">Impresas</th><th class="r">Total a cobrar</th><th class="r">Ofertas aceptadas</th></tr></thead><tbody>${rows}</tbody></table></div>`
         : '<p class="muted">Todavía ningún cliente ha enviado su selección.</p>'}
     </section>`;
 }
@@ -631,9 +654,16 @@ function pricesView() {
         <button type="button" class="btn ghost" id="addPk">+ Agregar paquete</button>
         <p class="hint">Pon 0 en “Fotos extra” para un paquete de <b>todas las fotos</b> de la sesión. El sistema le cobra al cliente la combinación más barata de paquetes y fotos sueltas.</p>
       </section>
+      <section class="card"><h2>Fotos impresas</h2>
+        <div class="row">
+          <label class="field" style="max-width:240px"><span>Precio por impresa adicional</span><input type="number" name="print_price" min="0" step="1000" value="${s.print_price || ""}" placeholder="0 = no se venden"></label>
+          <label class="field" style="max-width:200px"><span>Tamaño</span><input name="print_size" value="${esc(s.print_size || "10x15 cm")}"></label>
+        </div>
+        <p class="hint">El cliente marca en la galería cuáles quiere impresas (siempre de sus elegidas, porque se imprimen editadas). Las impresas incluidas se configuran en cada sesión.</p>
+      </section>
       <section class="card"><h2>Así se calcularía</h2><div id="pv"></div></section>
       <section class="card"><h2>Pago y contacto</h2>
-        <label class="field"><span>Datos de pago (los ve el cliente después de enviar su selección, si tiene fotos extra)</span><textarea name="payment_info" rows="4" placeholder="Nequi: 320 371 2824&#10;Bancolombia ahorros: 000-000000-00 · Julián Delgado">${esc(s.payment_info)}</textarea></label>
+        <label class="field"><span>Datos de pago (los ve el cliente después de enviar su selección, si tiene algo por pagar)</span><textarea name="payment_info" rows="4" placeholder="Nequi: 320 371 2824&#10;Bancolombia ahorros: 000-000000-00 · Julián Delgado">${esc(s.payment_info)}</textarea></label>
         <label class="field" style="max-width:260px;margin-top:12px"><span>WhatsApp (con 57 adelante)</span><input name="whatsapp" inputmode="numeric" value="${esc(s.whatsapp)}"></label>
       </section>
       <button class="btn">Guardar precios</button>
