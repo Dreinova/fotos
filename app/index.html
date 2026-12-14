@@ -382,7 +382,7 @@ function renderGallery() {
   }
   const intro = locked()
     ? "Ya enviaste tu selección. Si quieres cambiar algo, escríbeme por WhatsApp."
-    : `Estas son todas las fotos de la sesión, todavía <b>sin editar</b>: las que elijas son las que edito (color, luz y retoque) y te entrego. Toca el corazón en tus favoritas. Tu sesión incluye <b>${plural(s.included, "foto", "fotos")}</b>${hasPricing() ? "; si eliges más, se suman como extra." : "."}${canPrint() ? ` Si quieres alguna <b>impresa (${esc(printSize())})</b>, ábrela y toca “Imprimir”${s.prints_included ? `: tu sesión incluye ${plural(s.prints_included, "impresa", "impresas")}` : ""}.` : ""}`;
+    : `Estas son todas las fotos de la sesión, todavía <b>sin editar</b>: las que elijas son las que edito (color, luz y retoque) y te entrego. Toca el corazón en tus favoritas. Tu sesión incluye <b>${plural(s.included, "foto", "fotos")}</b>${hasPricing() ? "; si eliges más, se suman como extra." : "."}${canPrint() ? ` Si quieres alguna <b>impresa (${esc(printSize())})</b>, ábrela y toca “Imprimir”${s.prints_included ? `. Ya tienes <b>${plural(s.prints_included, "impresa pagada", "impresas pagadas")}</b>: solo elige cuál` : ""}.` : ""}`;
   const favs = selCount();
   app.innerHTML = `<section class="ghead">${back}
       <h1>${esc(name)}${s.pet ? ` <span class="muted">& ${esc(s.client)}</span>` : ""}</h1>
@@ -617,7 +617,7 @@ function openReview() {
   }
   if (pq.n) {
     rows.push(`<div><dt>Impresas (${esc(printSize())})</dt><dd>${pq.n}</dd></div>`);
-    if (pq.included) rows.push(`<div class="sub"><dt>Incluidas en tu sesión</dt><dd>${pq.included} · ${money(0)}</dd></div>`);
+    if (pq.included) rows.push(`<div class="sub"><dt>Ya pagada${pq.included > 1 ? "s" : ""}</dt><dd>${pq.included} · ${money(0)}</dd></div>`);
     if (pq.extra) rows.push(`<div class="sub"><dt>Adicionales${pq.extra > 1 ? ` × ${pq.extra}` : ""}</dt><dd>${money(pq.total)}</dd></div>`);
   }
   if (q.extra || pq.total) {
@@ -641,7 +641,8 @@ function openReview() {
   $("#reviewBody").innerHTML = `<h2>${locked() ? "Tu selección" : "Revisa tu selección"}</h2>
     ${!locked() && canPrint()
       ? `<div class="thumbs">${chosen.map((p) => `<button type="button" class="pthumb" data-print="${S.photos.indexOf(p)}" aria-pressed="${!!p.prints}" aria-label="${p.prints ? "Quitar de impresas" : "Pedir impresa"}"><img src="/img/${p.id}/t" alt="" draggable="false"><span class="pm">${PRINTER}</span></button>`).join("")}</div>
-        <p class="printhint">Toca una foto para pedirla <b>impresa (${esc(printSize())})</b>${s.prints_included ? `: tu sesión incluye ${plural(s.prints_included, "impresa", "impresas")}${S.pricing.print_price ? `, cada adicional vale ${money(S.pricing.print_price)}` : ""}` : S.pricing.print_price ? `: ${money(S.pricing.print_price)} cada una` : ""}.</p>`
+        <p class="printhint">Toca una foto para pedirla <b>impresa (${esc(printSize())})</b>${s.prints_included ? `: ya tienes ${plural(s.prints_included, "impresa pagada", "impresas pagadas")}${S.pricing.print_price ? `; cada adicional vale ${money(S.pricing.print_price)}` : ""}` : S.pricing.print_price ? `: ${money(S.pricing.print_price)} cada una` : ""}.</p>
+        ${s.prints_included > pq.n ? `<p class="offer">Te ${s.prints_included - pq.n === 1 ? "falta" : "faltan"} elegir <b>${plural(s.prints_included - pq.n, "impresa que ya pagaste", "impresas que ya pagaste")}</b>: toca una de las fotos de arriba.</p>` : ""}`
       : `<div class="thumbs">${chosen.map((p) => `<img src="/img/${p.id}/t" alt="" draggable="false">`).join("")}</div>`}
     <dl class="sum">${rows.join("")}</dl>${bonus}${tail}`;
   const dlg = $("#review");

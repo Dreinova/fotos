@@ -330,7 +330,7 @@ function quoteHTML(n, included, np = 0, pinc = 0) {
       <div><span class="muted small">Elegidas</span><b>${n}</b></div>
       <div><span class="muted small">Incluidas</span><b>${Math.min(n, included)}/${included}</b></div>
       <div><span class="muted small">Extra</span><b>${q.extra}</b></div>
-      <div><span class="muted small">Impresas</span><b>${np}</b>${pinc ? `<span class="muted small">${pq.included} incluida${pq.included === 1 ? "" : "s"} de ${pinc}</span>` : ""}</div>
+      <div><span class="muted small">Impresas</span><b>${np}</b>${pinc ? `<span class="muted small">${pinc} ya pagada${pinc === 1 ? "" : "s"}${np < pinc ? ` · falta elegir ${pinc - np}` : ""}</span>` : ""}</div>
       <div class="money"><span class="muted small">Total a cobrar</span><b>${q.extra && !q.priced ? "Sin precio" : money((q.priced ? q.total : 0) + pq.total)}</b></div>
     </div>${pq.extra ? `<p class="breakdown">Impresas adicionales × ${pq.extra}: ${money(pq.total)}</p>` : ""}${q.items.length ? `<p class="breakdown">${q.items.map((it) => `${esc(it.name)}${it.qty > 1 ? " × " + it.qty : ""}: ${money(it.price * it.qty)}`).join(" · ")}</p>` : ""}` };
 }
@@ -344,7 +344,7 @@ function clientMessage(s) {
   const extra = quote(s.included + 1, s.included, SET).priced ? " Si quieres más, la página te muestra el valor de las extra." : "";
   const size = SET.print_size || "10x15 cm";
   const prints = s.prints_included
-    ? `\nTambién incluye ${plural(s.prints_included, "foto impresa", "fotos impresas")} (${size}): abre la foto que quieras y toca "Imprimir".`
+    ? `\nYa tienes ${plural(s.prints_included, "foto impresa pagada", "fotos impresas pagadas")} (${size}): abre la foto que quieras y toca "Imprimir" para elegirla.`
     : SET.print_price ? `\nSi quieres alguna impresa (${size}), abre la foto y toca "Imprimir".` : "";
   return `¡Hola ${first}! 📸 Ya subí todas las fotos de la sesión${s.pet ? " de " + s.pet : ""}, todavía sin editar.\n\n` +
     `Entra aquí para ver tus fotos: ${clientLink(s)}\nToca el corazón ♥ en tus favoritas: esas son las que edito y te entrego. Tu sesión incluye ${plural(s.included, "foto", "fotos")}.${extra}${prints}\n\n` +
@@ -372,12 +372,13 @@ function renderSession() {
         <label class="field"><span>Mascota(s)</span><input name="pet" value="${esc(s.pet)}"></label>
         <label class="field"><span>Fecha</span><input type="date" name="session_date" value="${esc(s.session_date || "")}"></label>
         <label class="field sm"><span>Incluidas</span><input type="number" name="included" min="0" value="${s.included}"></label>
-        <label class="field sm" style="flex-basis:130px"><span>Impresas incluidas</span><input type="number" name="prints_included" min="0" value="${s.prints_included || 0}"></label>
+        <label class="field sm" style="flex-basis:130px"><span>Impresas ya pagadas</span><input type="number" name="prints_included" min="0" value="${s.prints_included || 0}"></label>
         <label class="field"><span>Teléfono (WhatsApp)</span><input type="tel" name="phone" inputmode="tel" value="${esc(s.phone || "")}" placeholder="320 123 4567"></label>
         <label class="field"><span>Correo</span><input type="email" name="email" value="${esc(s.email || "")}" placeholder="laura@correo.com"></label>
         <label class="field sm" style="flex-basis:140px"><span>Estado</span><select name="status">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === s.status ? "selected" : ""}>${v}</option>`).join("")}</select></label>
         <button class="btn ghost">Guardar</button>
       </form>
+      <p class="hint">“Impresas ya pagadas”: las que el cliente te pagó aparte; esas no se le cobran en la galería, solo elige cuáles. Si pide más, cada adicional se cobra al precio de Precios.</p>
       <p class="hint">“Enviada”: el cliente ya no puede cambiar la selección (vuelve a “Abierta” para dejarlo editar). “Archivada”: la sesión desaparece del buscador.</p>
     </section>
     <section class="card"><h2>Selección del cliente</h2>${html}
@@ -659,7 +660,7 @@ function pricesView() {
           <label class="field" style="max-width:240px"><span>Precio por impresa adicional</span><input type="number" name="print_price" min="0" step="1000" value="${s.print_price || ""}" placeholder="0 = no se venden"></label>
           <label class="field" style="max-width:200px"><span>Tamaño</span><input name="print_size" value="${esc(s.print_size || "10x15 cm")}"></label>
         </div>
-        <p class="hint">El cliente marca en la galería cuáles quiere impresas (siempre de sus elegidas, porque se imprimen editadas). Las impresas incluidas se configuran en cada sesión.</p>
+        <p class="hint">El cliente marca en la galería cuáles quiere impresas (siempre de sus elegidas, porque se imprimen editadas). Las impresas que el cliente ya te pagó aparte se marcan en cada sesión (“Impresas ya pagadas”) y no se le cobran.</p>
       </section>
       <section class="card"><h2>Así se calcularía</h2><div id="pv"></div></section>
       <section class="card"><h2>Pago y contacto</h2>
