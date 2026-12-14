@@ -460,12 +460,13 @@ function watermark(x, w, h) {
   x.font = `700 ${size}px "Space Grotesk", system-ui, sans-serif`;
   x.textAlign = "center";
   x.textBaseline = "middle";
-  const tw = x.measureText(label).width + size * 3;
-  const step = size * 4.2;
+  // 2026-12-14: más espaciada y suave para que se vean las caras (antes: +3 / 4.2 / .16 / .26)
+  const tw = x.measureText(label).width + size * 6;
+  const step = size * 8;
   const R = Math.hypot(w, h) / 2 + tw;
   x.lineWidth = Math.max(1, size / 16);
-  x.strokeStyle = "rgba(0,0,0,.16)";
-  x.fillStyle = "rgba(255,255,255,.26)";
+  x.strokeStyle = "rgba(0,0,0,.10)";
+  x.fillStyle = "rgba(255,255,255,.16)";
   let row = 0;
   for (let y = -R; y < R; y += step, row++) {
     for (let xx = -R + (row % 2) * tw / 2; xx < R; xx += tw) { x.strokeText(label, xx, y); x.fillText(label, xx, y); }

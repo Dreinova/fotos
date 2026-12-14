@@ -100,8 +100,13 @@ h1 { font-size: clamp(40px, 8vw, 96px); line-height: .95; letter-spacing: -.04em
 .lb[hidden] { display: none; }
 .lb__top { display: flex; justify-content: space-between; align-items: center; padding: 12px var(--g); }
 .lb__close { width: 44px; height: 44px; font-size: 28px; line-height: 1; }
-.lb__stage { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; position: relative; padding: 0 8px; touch-action: pan-y; }
-.lb__stage img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.lb__stage { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; position: relative; padding: 0 8px; touch-action: none; overflow: hidden; cursor: zoom-in; }
+.lb__stage img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transform-origin: center; will-change: transform; }
+.lb__stage img.anim { transition: transform .25s cubic-bezier(.2, .7, .2, 1); }
+.lb__stage.zoomed { cursor: grab; }
+.lb__stage.zoomed .lb__nav { display: none; }
+.lb__hint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); margin: 0; background: rgba(10, 10, 10, .7); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: var(--ink); font-size: 13px; padding: 7px 14px; border-radius: 99px; white-space: nowrap; pointer-events: none; transition: opacity .3s; }
+.lb__hint[hidden] { display: none; }
 .lb__nav { position: absolute; top: 50%; transform: translateY(-50%); width: 52px; height: 52px; border-radius: 50%; background: rgba(255, 255, 255, .08); font-size: 22px; }
 .lb__nav:hover { background: rgba(255, 255, 255, .16); }
 .lb__prev { left: 14px; } .lb__next { right: 14px; }
@@ -170,6 +175,7 @@ textarea:focus { outline: none; border-color: var(--yellow); }
     <button class="lb__nav lb__prev" id="lbPrev" aria-label="Anterior">←</button>
     <img id="lbImg" alt="" draggable="false">
     <button class="lb__nav lb__next" id="lbNext" aria-label="Siguiente">→</button>
+    <p class="lb__hint" id="lbHint" hidden></p>
   </div>
   <div class="lb__bottom"><button class="heart" id="lbHeart" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.1C1 8.4 3.2 4.5 7 4.5c2.1 0 3.6 1.1 5 2.9 1.4-1.8 2.9-2.9 5-2.9 3.8 0 6 3.9 4.5 7.4C19.5 16.4 12 21 12 21z"/></svg><span id="lbHeartTxt">Elegir esta foto</span></button>
     <button class="lbprint" id="lbPrint" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z"/></svg><span id="lbPrintTxt">Imprimir</span></button></div>
@@ -536,12 +542,14 @@ function openLB(i) {
   $("#lb").hidden = false;
   document.body.style.overflow = "hidden";
   showLB();
+  showHint();
   $("#lbClose").focus();
 }
 function closeLB() {
   if (lbI < 0) return;
   $("#lb").hidden = true;
   document.body.style.overflow = "";
+  resetZoom();
   const li = document.querySelector(`.tile[data-i="${lbI}"]`);
   lbI = -1;
   if (onlyFav && S) renderGallery(); else li?.querySelector(".heart, img")?.scrollIntoView({ block: "nearest" });
@@ -549,6 +557,7 @@ function closeLB() {
 function showLB() {
   const p = S.photos[lbI];
   const img = $("#lbImg");
+  resetZoom();
   img.src = `/img/${p.id}/p`;
   img.alt = "Foto " + (lbI + 1);
   $("#lbCount").textContent = `${String(lbI + 1).padStart(2, "0")} / ${S.photos.length}`;
@@ -574,14 +583,90 @@ $("#lbPrev").onclick = () => stepLB(-1);
 $("#lbNext").onclick = () => stepLB(1);
 $("#lbHeart").onclick = () => toggle(lbI);
 $("#lbPrint").onclick = () => togglePrint(lbI);
-let tx = null;
-$("#lbStage").addEventListener("touchstart", (e) => { tx = e.touches[0].clientX; }, { passive: true });
-$("#lbStage").addEventListener("touchend", (e) => {
-  if (tx == null) return;
-  const dx = e.changedTouches[0].clientX - tx;
-  tx = null;
-  if (Math.abs(dx) > 50) stepLB(dx < 0 ? 1 : -1);
+// ---- zoom en la foto ampliada: pellizcar / doble toque / doble clic / rueda; deslizar cambia de foto solo sin zoom
+const stage = $("#lbStage"), lbImg = $("#lbImg"), hint = $("#lbHint");
+const Z = { s: 1, x: 0, y: 0 }, ZMAX = 4;
+const ptrs = new Map();
+let drag = null, pinch = null, lastTap = null, ptrType = "mouse";
+function applyZoom(anim) {
+  const w = lbImg.offsetWidth * Z.s, h = lbImg.offsetHeight * Z.s;
+  const mx = Math.max(0, (w - stage.clientWidth) / 2), my = Math.max(0, (h - stage.clientHeight) / 2);
+  Z.x = Math.min(mx, Math.max(-mx, Z.x));
+  Z.y = Math.min(my, Math.max(-my, Z.y));
+  lbImg.classList.toggle("anim", !!anim);
+  lbImg.style.transform = Z.s === 1 ? "" : `translate(${Z.x}px, ${Z.y}px) scale(${Z.s})`;
+  stage.classList.toggle("zoomed", Z.s > 1);
+}
+function zoomAt(s, cx, cy, anim) {
+  s = Math.min(ZMAX, Math.max(1, s));
+  if (s < 1.03) { resetZoom(anim); return; }
+  const r = stage.getBoundingClientRect();
+  const px = cx - (r.left + r.width / 2), py = cy - (r.top + r.height / 2);
+  Z.x = px - (px - Z.x) * s / Z.s;
+  Z.y = py - (py - Z.y) * s / Z.s;
+  Z.s = s;
+  applyZoom(anim);
+  if (!hint.hidden) { hint.hidden = true; try { localStorage.setItem("zoomHint", "1"); } catch {} }
+}
+function resetZoom(anim) { Z.s = 1; Z.x = 0; Z.y = 0; applyZoom(anim); }
+function toggleZoom(cx, cy) { if (Z.s > 1) resetZoom(true); else zoomAt(2.5, cx, cy, true); }
+function showHint() {
+  let seen = false;
+  try { seen = !!localStorage.getItem("zoomHint"); } catch {}
+  hint.textContent = matchMedia("(pointer: coarse)").matches ? "Toca dos veces o pellizca para acercar" : "Doble clic o rueda del mouse para acercar";
+  hint.hidden = seen;
+}
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+stage.addEventListener("pointerdown", (e) => {
+  ptrType = e.pointerType;
+  if (e.target.closest("button")) return;
+  stage.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()];
+    pinch = { d: dist(a, b), s: Z.s };
+    drag = null;
+  } else if (ptrs.size === 1) {
+    drag = { x: e.clientX, y: e.clientY, zx: Z.x, zy: Z.y, t: Date.now(), moved: false, type: e.pointerType };
+  }
 });
+stage.addEventListener("pointermove", (e) => {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && ptrs.size >= 2) {
+    const [a, b] = [...ptrs.values()];
+    zoomAt(pinch.s * dist(a, b) / pinch.d, (a.x + b.x) / 2, (a.y + b.y) / 2);
+  } else if (drag) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) > 8 || Math.abs(dy) > 8) drag.moved = true;
+    if (Z.s > 1) { Z.x = drag.zx + dx; Z.y = drag.zy + dy; applyZoom(); }
+  }
+});
+function endPtr(e, cancel) {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId);
+  if (pinch) { if (ptrs.size < 2) pinch = null; drag = null; return; } // tras pellizcar no se cambia de foto
+  const d = drag;
+  drag = null;
+  if (!d || cancel) return;
+  const dx = e.clientX - d.x, dy = e.clientY - d.y;
+  if (!d.moved) {
+    if (d.type === "mouse") return; // con mouse se usa dblclick
+    const now = Date.now();
+    if (lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) {
+      lastTap = null;
+      toggleZoom(e.clientX, e.clientY);
+    } else lastTap = { t: now, x: e.clientX, y: e.clientY };
+  } else if (Z.s === 1 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
+    stepLB(dx < 0 ? 1 : -1);
+  }
+}
+stage.addEventListener("pointerup", (e) => endPtr(e));
+stage.addEventListener("pointercancel", (e) => endPtr(e, true));
+stage.addEventListener("dblclick", (e) => { if (ptrType === "mouse" && !e.target.closest("button")) toggleZoom(e.clientX, e.clientY); });
+stage.addEventListener("wheel", (e) => { e.preventDefault(); zoomAt(Z.s * Math.exp(-e.deltaY * 0.0025), e.clientX, e.clientY); }, { passive: false });
+stage.addEventListener("gesturestart", (e) => e.preventDefault()); // Safari: que no haga zoom a toda la página
+addEventListener("resize", () => { if (lbI >= 0) applyZoom(); });
 addEventListener("keydown", (e) => {
   if (lbI < 0) return;
   if (e.key === "Escape") closeLB();
