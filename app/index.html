@@ -612,8 +612,13 @@ function openReview() {
     `<div><dt>Incluidas en tu sesión</dt><dd>${Math.min(n, s.included)} de ${s.included}</dd></div>`,
   ];
   if (q.extra) {
-    rows.push(`<div><dt>Fotos extra</dt><dd>${q.extra}</dd></div>`);
-    for (const it of q.items) rows.push(`<div class="sub"><dt>${esc(it.name)}${it.qty > 1 ? ` × ${it.qty}` : ""}</dt><dd>${money(it.price * it.qty)}</dd></div>`);
+    // una sola línea con el valor; debajo, precio por foto y ahorro frente a la foto suelta
+    rows.push(`<div><dt>${plural(q.extra, "foto extra", "fotos extra").replace(/^./, (c) => c.toUpperCase())}</dt><dd>${q.priced ? money(q.total) : ""}</dd></div>`);
+    const single = Number(S.pricing.single_price) || 0;
+    const saved = q.priced && single ? single * q.extra - q.total : 0;
+    if (q.priced && q.total && q.extra > 1) {
+      rows.push(`<div class="sub"><dt>${q.all ? `${esc(q.items[0].name)} · ` : ""}≈ ${money(Math.round(q.total / q.extra / 100) * 100)} por foto</dt><dd>${saved > 0 ? `<span class="ok">Ahorras ${money(saved)}</span>` : ""}</dd></div>`);
+    }
   }
   if (pq.n) {
     rows.push(`<div><dt>Impresas (${esc(printSize())})</dt><dd>${pq.n}</dd></div>`);
