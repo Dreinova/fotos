@@ -292,6 +292,8 @@ async function sessionsView() {
       <label class="field"><span>Mascota(s)</span><input name="pet" placeholder="Toby"></label>
       <label class="field"><span>Fecha</span><input type="date" name="session_date" value="${today()}"></label>
       <label class="field sm"><span>Incluidas</span><input type="number" name="included" min="0" value="${SET.included}"></label>
+      <label class="field"><span>Teléfono (WhatsApp)</span><input type="tel" name="phone" inputmode="tel" placeholder="320 123 4567"></label>
+      <label class="field"><span>Correo</span><input type="email" name="email" placeholder="laura@correo.com"></label>
       <button class="btn">Crear sesión</button>
     </form></section>
     <h2>Sesiones</h2><div class="list" id="list"><p class="muted">Cargando…</p></div>`;
@@ -299,7 +301,7 @@ async function sessionsView() {
     e.preventDefault();
     const f = e.target;
     try {
-      const r = await api("/api/admin/sessions", { method: "POST", body: JSON.stringify({ client: f.client.value, pet: f.pet.value, session_date: f.session_date.value, included: f.included.value }) });
+      const r = await api("/api/admin/sessions", { method: "POST", body: JSON.stringify({ client: f.client.value, pet: f.pet.value, session_date: f.session_date.value, included: f.included.value, phone: f.phone.value, email: f.email.value }) });
       location.hash = "#/s/" + r.id;
     } catch (err) { toast(err.message); }
   };
@@ -323,6 +325,8 @@ function quoteHTML(n, included) {
     </div>${q.items.length ? `<p class="breakdown">${q.items.map((it) => `${esc(it.name)}${it.qty > 1 ? " × " + it.qty : ""}: ${money(it.price * it.qty)}`).join(" · ")}</p>` : ""}` };
 }
 
+// Número para wa.me: los celulares colombianos (10 dígitos que empiezan por 3) llevan el 57 delante.
+const waNumber = (p) => { p = String(p || "").replace(/\D/g, ""); return /^3\d{9}$/.test(p) ? "57" + p : p.length >= 11 ? p : ""; };
 const clientLink = (s) => `${location.origin}/?q=${encodeURIComponent(s.pet || s.client).replace(/%20/g, "+")}`;
 
 function clientMessage(s) {
@@ -353,6 +357,8 @@ function renderSession() {
         <label class="field"><span>Mascota(s)</span><input name="pet" value="${esc(s.pet)}"></label>
         <label class="field"><span>Fecha</span><input type="date" name="session_date" value="${esc(s.session_date || "")}"></label>
         <label class="field sm"><span>Incluidas</span><input type="number" name="included" min="0" value="${s.included}"></label>
+        <label class="field"><span>Teléfono (WhatsApp)</span><input type="tel" name="phone" inputmode="tel" value="${esc(s.phone || "")}" placeholder="320 123 4567"></label>
+        <label class="field"><span>Correo</span><input type="email" name="email" value="${esc(s.email || "")}" placeholder="laura@correo.com"></label>
         <label class="field sm" style="flex-basis:140px"><span>Estado</span><select name="status">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === s.status ? "selected" : ""}>${v}</option>`).join("")}</select></label>
         <button class="btn ghost">Guardar</button>
       </form>
@@ -363,6 +369,8 @@ function renderSession() {
       ${s.note ? `<div class="quote-note"><span class="mono muted">Comentario del cliente</span>\n${esc(s.note)}</div>` : ""}
       <div class="actions">
         <button class="btn ghost" id="copyFiles" ${n ? "" : "disabled"}>Copiar nombres de archivo</button>
+        ${waNumber(s.phone) ? `<a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/${waNumber(s.phone)}?text=${encodeURIComponent(clientMessage(s))}">Enviar por WhatsApp ↗</a>` : ""}
+        ${s.email ? `<a class="btn ghost" href="mailto:${esc(s.email)}?subject=${encodeURIComponent("Tus fotos de la sesión" + (s.pet ? " de " + s.pet : ""))}&body=${encodeURIComponent(clientMessage(s))}">Enviar por correo</a>` : ""}
         <button class="btn ghost" id="copyMsg">Copiar mensaje para el cliente</button>
         <button class="btn ghost" id="copyLink">Copiar enlace directo</button>
         <a class="btn ghost" href="/#/s/${s.id}" target="_blank" rel="noopener">Ver como cliente ↗</a>
@@ -388,7 +396,7 @@ function renderSession() {
     e.preventDefault();
     const f = e.target;
     try {
-      await api("/api/admin/sessions/" + s.id, { method: "PATCH", body: JSON.stringify({ client: f.client.value, pet: f.pet.value, session_date: f.session_date.value, included: f.included.value, status: f.status.value }) });
+      await api("/api/admin/sessions/" + s.id, { method: "PATCH", body: JSON.stringify({ client: f.client.value, pet: f.pet.value, session_date: f.session_date.value, included: f.included.value, status: f.status.value, phone: f.phone.value, email: f.email.value }) });
       toast("Guardado");
       sessionView(s.id);
     } catch (err) { toast(err.message); }
