@@ -1,0 +1,32 @@
+{
+  "lang": "es",
+  "display": "standalone",
+  "id": "/admin",
+  "name": "Panel — Galería",
+  "short_name": "JD Panel",
+  "description": "Panel de sesiones y entregas.",
+  "start_url": "/admin",
+  "scope": "/admin",
+  "background_color": "#0a0a0a",
+  "theme_color": "#0a0a0a",
+  "icons": [
+    {
+      "src": "https://juliandelgado.co/fotos/assets/icons/panel-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "https://juliandelgado.co/fotos/assets/icons/panel-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "https://juliandelgado.co/fotos/assets/icons/panel-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

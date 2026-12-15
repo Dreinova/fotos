@@ -1,0 +1,32 @@
+{
+  "lang": "es",
+  "display": "standalone",
+  "id": "/",
+  "name": "Galería — Julián Delgado",
+  "short_name": "JD Galería",
+  "description": "Busca tu sesión y elige tus fotos favoritas.",
+  "start_url": "/",
+  "scope": "/",
+  "background_color": "#0a0a0a",
+  "theme_color": "#0a0a0a",
+  "icons": [
+    {
+      "src": "https://juliandelgado.co/fotos/assets/icons/galeria-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "https://juliandelgado.co/fotos/assets/icons/galeria-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "https://juliandelgado.co/fotos/assets/icons/galeria-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
