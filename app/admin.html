@@ -318,7 +318,7 @@ async function sessionsView() {
     const list = await api("/api/admin/sessions");
     $("#list").innerHTML = list.length ? list.map((s) => `<a class="item" href="#/s/${s.id}">
         <div><b>${esc(s.pet || s.client)}</b> ${s.pet ? `<span class="muted">· ${esc(s.client)}</span>` : ""}<div class="muted small">${fmtDate(s.session_date)}</div></div>
-        <div class="small counts">${plural(s.photos, "foto", "fotos")} · <b>${s.selected}</b> elegidas${s.prints ? ` · <b>${s.prints}</b> ${s.prints === 1 ? "impresa" : "impresas"}` : ""}</div>
+        <div class="small counts">${plural(s.photos, "foto", "fotos")} · <b>${s.selected}</b> elegidas${s.prints ? ` · <b>${s.prints}</b> ${s.prints === 1 ? "impresa" : "impresas"}` : ""}${s.finals ? ` · <b>${s.finals}</b> ${s.finals === 1 ? "final" : "finales"}` : ""}</div>
         <span class="pill ${s.status}">${STATUS[s.status]}</span></a>`).join("")
       : '<p class="muted">Aún no hay sesiones. Crea la primera arriba.</p>';
   } catch (e) { toast(e.message); }
@@ -349,6 +349,141 @@ function clientMessage(s) {
   return `¡Hola ${first}! 📸 Ya subí todas las fotos de la sesión${s.pet ? " de " + s.pet : ""}, todavía sin editar.\n\n` +
     `Entra aquí para ver tus fotos: ${clientLink(s)}\nToca el corazón ♥ en tus favoritas: esas son las que edito y te entrego. Tu sesión incluye ${plural(s.included, "foto", "fotos")}.${extra}${prints}\n\n` +
     `Cuando termines, toca "Enviar selección" y empiezo a editarlas.`;
+}
+
+// ------------------------------------------------------------ entrega final
+const mb = (n) => n >= 1e9 ? (n / 1e9).toLocaleString("es-CO", { maximumFractionDigits: 1 }) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
+const deliveryLink = (s) => `${location.origin}/e/${s.delivery_token}`;
+const expiry = (s) => s.delivery_expires ? new Date(s.delivery_expires.replace(" ", "T") + "Z") : null;
+const fmtExpiry = (s) => expiry(s).toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Bogota" });
+const deliveryActive = () => CUR.finals.length > 0 && expiry(CUR.session) > new Date();
+
+function deliveryMessage(s) {
+  return `¡Hola ${s.client.split(/\s+/)[0]}! 🎉 Ya están listas tus fotos editadas${s.pet ? " de " + s.pet : ""}.\n\n` +
+    `Descárgalas aquí: ${deliveryLink(s)}\n\n` +
+    `Están en alta resolución y sin marca de agua. Puedes descargarlas hasta el ${fmtExpiry(s)}; después el enlace deja de funcionar. Es privado, así que compártelo solo con quien quieras que las vea.`;
+}
+
+// Elegidas que todavía no tienen foto final. Compara sin extensión y acepta sufijos (DSC_0012-Editar.jpg).
+function missingFinals() {
+  const base = (f) => f.replace(/\.[^.]+$/, "").toLowerCase();
+  const done = CUR.finals.map((f) => base(f.filename));
+  return CUR.photos.filter((p) => p.selected).map((p) => base(p.filename))
+    .filter((b) => !done.some((d) => d.startsWith(b) && !/^\d/.test(d.slice(b.length)))).map((b) => b.toUpperCase());
+}
+
+function deliveryHTML() {
+  const s = CUR.session, fs = CUR.finals, on = deliveryActive(), miss = fs.length ? missingFinals() : [];
+  const exp = expiry(s);
+  const state = on ? `<p><span class="pill paid">Enlace activo</span> <span class="small">Vence el ${fmtExpiry(s)}.</span></p>`
+    : exp && exp < new Date() ? `<p><span class="pill archived">Vencida</span> <span class="small">Venció el ${fmtExpiry(s)}. Los archivos se borran ese día; para entregar de nuevo, vuelve a subirlos.</span></p>`
+    : fs.length ? `<p><span class="pill submitted">Bloqueada</span> <span class="small">Cambia el estado a “Pagada” y guarda para activar el enlace.</span></p>` : "";
+  const msg = on ? encodeURIComponent(deliveryMessage(s)) : "";
+  return `<section class="card"><h2>Entrega final <span class="muted">(${fs.length}${fs.length ? " · " + mb(fs.reduce((a, f) => a + f.size, 0)) : ""})</span></h2>
+      <p class="hint" style="margin:-6px 0 12px">Sube aquí las fotos ya editadas, en tamaño completo. El cliente las descarga con un enlace privado que se activa al marcar la sesión como “Pagada” y dura ${CUR.delivery_days} días.</p>
+      ${state}
+      ${on ? `<div class="actions" style="margin:0 0 16px">
+        ${waNumber(s.phone) ? `<a class="btn" target="_blank" rel="noopener" href="https://wa.me/${waNumber(s.phone)}?text=${msg}">Enviar entrega por WhatsApp ↗</a>` : ""}
+        ${s.email ? `<a class="btn ghost" href="mailto:${esc(s.email)}?subject=${encodeURIComponent("Tus fotos editadas" + (s.pet ? " de " + s.pet : ""))}&body=${msg}">Enviar por correo</a>` : ""}
+        <button class="btn ghost" id="dMsg">Copiar mensaje</button>
+        <button class="btn ghost" id="dLink">Copiar enlace</button>
+        <a class="btn ghost" href="${deliveryLink(s)}" target="_blank" rel="noopener">Ver como cliente ↗</a>
+        <button class="btn ghost" id="dRenew">Renovar ${CUR.delivery_days} días</button>
+      </div>` : ""}
+      ${miss.length ? `<p class="small" style="color:var(--yellow)">${miss.length === 1 ? "Falta 1 elegida" : `Faltan ${miss.length} elegidas`} por subir: ${esc(miss.slice(0, 12).join(", "))}${miss.length > 12 ? "…" : ""}</p>` : ""}
+      <label class="drop" id="fdrop"><input type="file" id="ffiles" multiple accept="image/jpeg,image/png" hidden>
+        <b>Arrastra las fotos editadas aquí</b>
+        <span class="muted small">JPG en sRGB, tamaño completo, sin marca de agua. Se suben tal cual. Si una ya está, la nueva la reemplaza.</span>
+      </label>
+      <div class="prog" id="fprog" hidden><div class="track"><div class="fill" id="fprogFill"></div></div><span class="small" id="fprogTxt"></span></div>
+      <ul class="agrid" id="fgrid" style="margin-top:14px">${fs.map((f) => `<li>${on ? `<img src="/e/${s.delivery_token}/v/${f.id}" alt="" loading="lazy">` : ""}
+        <span class="fn" title="${esc(f.filename)}">${esc(f.filename)}</span>
+        <span class="fn muted" style="padding-top:0">${mb(f.size)}</span>
+        <button class="x" data-fdel="${f.id}" aria-label="Eliminar ${esc(f.filename)}" title="Eliminar foto final">×</button></li>`).join("")}</ul>
+      <p class="hint">Espacio usado por todas las entregas: ${mb(CUR.storage_used)} de 10 GB gratis.</p>
+    </section>`;
+}
+
+function bindDelivery() {
+  const s = CUR.session;
+  if ($("#dMsg")) {
+    $("#dMsg").onclick = () => copy(deliveryMessage(s), "Mensaje copiado: pégalo en WhatsApp");
+    $("#dLink").onclick = () => copy(deliveryLink(s), "Enlace copiado");
+    $("#dRenew").onclick = async () => {
+      try { await api(`/api/admin/sessions/${s.id}/renew`, { method: "POST" }); toast("Entrega renovada"); sessionView(s.id); }
+      catch (err) { toast(err.message); }
+    };
+  }
+  $("#fgrid").onclick = async (e) => {
+    const b = e.target.closest("[data-fdel]");
+    if (!b) return;
+    const f = CUR.finals.find((x) => x.id === +b.dataset.fdel);
+    if (!confirm(`¿Eliminar la foto final ${f.filename}? El cliente ya no podrá descargarla.`)) return;
+    try { await api("/api/admin/finals/" + f.id, { method: "DELETE" }); sessionView(s.id); }
+    catch (err) { toast(err.message); }
+  };
+  const drop = $("#fdrop");
+  $("#ffiles").onchange = (e) => { uploadFinals([...e.target.files]); e.target.value = ""; };
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); uploadFinals([...e.dataTransfer.files]); });
+}
+
+const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
+  for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
+  return n >>> 0;
+});
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+async function putBlob(path, blob) {
+  const r = await fetch(path, { method: "PUT", body: blob, headers: { "content-type": blob.type } });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "Error " + r.status);
+  return d;
+}
+
+async function uploadFinals(all) {
+  if (uploading) return toast("Espera a que termine la subida actual");
+  const files = all.filter((f) => /^image\/(jpeg|png)$/.test(f.type));
+  if (!files.length) return toast("Solo JPG o PNG");
+  // Protección: las fotos de la carpeta "baja" se llaman igual que las finales.
+  const lowres = [];
+  const queue = [...files], total = files.length, sid = CUR.session.id, failed = [];
+  let done = 0, last = "";
+  uploading = true;
+  $("#fprog").hidden = false;
+  const tick = () => {
+    $("#fprogFill").style.transform = `scaleX(${done / total})`;
+    $("#fprogTxt").textContent = `Subiendo ${done} de ${total}…${failed.length ? ` (${failed.length} con error)` : ""}`;
+  };
+  tick();
+  const workerFn = async () => {
+    while (queue.length) {
+      const f = queue.shift();
+      try {
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        const bmp = await createImageBitmap(f);
+        const q = new URLSearchParams({ filename: f.name, w: bmp.width, h: bmp.height, crc: crc32(bytes) });
+        if (Math.max(bmp.width, bmp.height) < 3000) lowres.push(f.name);
+        let view;
+        try { view = await renderVariant(bmp, 1600, 0.85, false); } finally { bmp.close?.(); }
+        const r = await putBlob(`/api/admin/sessions/${sid}/finals?${q}`, new Blob([bytes], { type: f.type }));
+        // Sin vista reducida la entrega igual funciona: la página muestra el archivo completo.
+        await putBlob(`/api/admin/finals/${r.id}/view`, view).catch((e) => console.warn(f.name, e));
+      } catch (e) { console.error(f.name, e); failed.push(f.name); last = e.message; }
+      done++;
+      tick();
+    }
+  };
+  await Promise.all([workerFn(), workerFn()]);
+  uploading = false;
+  toast(failed.length ? `${plural(failed.length, "foto falló", "fotos fallaron")} (${last}): vuelve a subirlas` : plural(total, "foto final subida", "fotos finales subidas"));
+  if (lowres.length) setTimeout(() => alert(`Ojo: ${plural(lowres.length, "foto mide", "fotos miden")} menos de 3000 px. ¿Son las versiones en alta?\n\n${lowres.slice(0, 10).join("\n")}${lowres.length > 10 ? "\n…" : ""}`), 100);
+  if (location.hash === "#/s/" + sid) sessionView(sid);
 }
 
 async function sessionView(id) {
@@ -394,6 +529,7 @@ function renderSession() {
         <a class="btn ghost" href="/#/s/${s.id}" target="_blank" rel="noopener">Ver como cliente ↗</a>
       </div>
     </section>
+    ${deliveryHTML()}
     <section class="card"><h2>Fotos <span class="muted">(${photos.length})</span></h2>
       <p class="hint" style="margin:-6px 0 12px">Sube la sesión completa sin editar; el cliente elige y tú editas solo esas.</p>
       <label class="drop" id="drop"><input type="file" id="files" multiple accept="image/jpeg,image/png,image/webp" hidden>
@@ -419,12 +555,13 @@ function renderSession() {
       sessionView(s.id);
     } catch (err) { toast(err.message); }
   };
+  bindDelivery();
   $("#copyFiles").onclick = () => copy(photos.filter((p) => p.selected).map((p) => p.filename).join("\n"), `Copiados ${n} nombres de archivo`);
   if (np) $("#copyPrints").onclick = () => copy(photos.filter((p) => p.prints).map((p) => p.filename).join("\n"), `Copiados ${np} archivos para imprimir`);
   $("#copyLink").onclick = () => copy(clientLink(s), "Enlace copiado");
   $("#copyMsg").onclick = () => copy(clientMessage(s), "Mensaje copiado: pégalo en WhatsApp");
   $("#delSession").onclick = async () => {
-    if (!confirm(`¿Eliminar la sesión de ${s.pet || s.client} con sus ${photos.length} fotos? No se puede deshacer.`)) return;
+    if (!confirm(`¿Eliminar la sesión de ${s.pet || s.client} con sus ${photos.length} fotos${CUR.finals.length ? ` y las ${CUR.finals.length} de la entrega final` : ""}? No se puede deshacer.`)) return;
     try { await api("/api/admin/sessions/" + s.id, { method: "DELETE" }); location.hash = "#/sesiones"; }
     catch (err) { toast(err.message); }
   };
@@ -474,7 +611,7 @@ function watermark(x, w, h) {
   x.restore();
 }
 
-function renderVariant(bmp, max, quality) {
+function renderVariant(bmp, max, quality, mark = true) {
   const s = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const w = Math.round(bmp.width * s), h = Math.round(bmp.height * s);
   const c = document.createElement("canvas");
@@ -483,7 +620,7 @@ function renderVariant(bmp, max, quality) {
   const x = c.getContext("2d");
   x.imageSmoothingQuality = "high";
   x.drawImage(bmp, 0, 0, w, h);
-  watermark(x, w, h);
+  if (mark) watermark(x, w, h);
   // WebP pesa ~20 % menos; si el navegador no sabe generarlo (p. ej. Safari) devuelve PNG, y ahí usamos JPEG
   const encode = (type) => new Promise((res) => c.toBlob(res, type, quality));
   return encode("image/webp").then((b) => (b && b.type === "image/webp" ? b : encode("image/jpeg")))

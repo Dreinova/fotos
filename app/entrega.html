@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tus fotos — Julián Delgado</title>
+<meta name="description" content="Descarga tus fotos en alta resolución.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0a0a0a">
+<link rel="icon" type="image/svg+xml" href="https://juliandelgado.co/fotos/assets/jd-isotipo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0a0a0a; --bg-2: #141414; --ink: #f2f0ec; --soft: #cfccc6; --muted: #8b8984;
+  --line: rgba(242, 240, 236, .14); --yellow: #fdcd12;
+  --font: "Space Grotesk", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --g: clamp(16px, 4vw, 48px);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(--font); -webkit-font-smoothing: antialiased; padding-bottom: 64px; }
+a { color: inherit; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+img { display: block; max-width: 100%; -webkit-touch-callout: none; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--yellow); outline-offset: 3px; }
+.mono { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+.muted { color: var(--muted); }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px var(--g); border-bottom: 1px solid var(--line); }
+.brand { display: flex; gap: 10px; align-items: center; font-weight: 700; letter-spacing: .12em; font-size: 13px; text-decoration: none; }
+.brand img { width: 28px; height: 28px; }
+.head { padding: clamp(36px, 7vw, 80px) var(--g) 28px; max-width: 980px; }
+h1 { font-size: clamp(38px, 7vw, 84px); line-height: .98; letter-spacing: -.04em; margin: 12px 0 18px; overflow-wrap: anywhere; }
+.lead { font-size: clamp(17px, 2vw, 20px); color: var(--soft); max-width: 600px; margin: 0 0 24px; }
+.lead b { color: var(--ink); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--yellow); color: #0a0a0a; font-weight: 700; border-radius: 99px; padding: 13px 22px; text-decoration: none; transition: transform .15s; }
+.btn:active { transform: scale(.97); }
+.btn:disabled { opacity: .5; cursor: wait; }
+.btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+.tip { font-size: 14px; color: var(--muted); margin: 14px 0 0; max-width: 600px; }
+.grid { list-style: none; margin: 0; padding: 0 var(--g); display: flex; flex-wrap: wrap; gap: 6px; }
+.grid::after { content: ""; flex-grow: 10000; }
+.tile { position: relative; overflow: hidden; background: var(--bg-2); }
+.tile .open { display: block; width: 100%; height: 100%; cursor: zoom-in; }
+.tile .open:focus-visible { outline-offset: -3px; }
+.tile img { width: 100%; height: 100%; object-fit: cover; }
+.dl { position: absolute; right: 8px; bottom: 8px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(10, 10, 10, .62); }
+.dl:hover { background: var(--yellow); color: #0a0a0a; }
+.dl svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
+dialog { border: 0; padding: 0; margin: 0; width: 100%; height: 100%; max-width: none; max-height: none; background: #050505; color: var(--ink); }
+.lb { height: 100%; display: flex; flex-direction: column; }
+.lb__top { display: flex; justify-content: space-between; align-items: center; padding: 12px var(--g); }
+.lb__close { width: 44px; height: 44px; font-size: 28px; line-height: 1; }
+.lb__stage { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; padding: 0 8px; touch-action: pan-y pinch-zoom; }
+.lb__stage img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.nav { position: absolute; top: 50%; transform: translateY(-50%); width: 52px; height: 52px; border-radius: 50%; background: rgba(40, 40, 40, .7); font-size: 22px; }
+.prev { left: 14px; } .next { right: 14px; }
+@media (max-width: 640px) { .nav { display: none; } }
+.lb__bottom { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); }
+</style>
+</head>
+<body>
+<header class="top">
+  <a href="https://juliandelgado.co/fotos/" class="brand"><img src="https://juliandelgado.co/fotos/assets/jd-isotipo.svg" alt="" width="28" height="28"><span>JULIÁN DELGADO</span></a>
+  <span class="mono muted">Entrega</span>
+</header>
+<main id="app"><section class="head"><p class="mono muted">Cargando tus fotos…</p></section></main>
+
+<dialog id="lb" aria-label="Foto ampliada"><div class="lb">
+  <div class="lb__top"><span class="mono muted" id="lbCount"></span><button class="lb__close" id="lbClose" aria-label="Cerrar">×</button></div>
+  <div class="lb__stage" id="lbStage">
+    <img id="lbImg" alt="" draggable="false">
+    <button class="nav prev" id="lbPrev" aria-label="Anterior">←</button>
+    <button class="nav next" id="lbNext" aria-label="Siguiente">→</button>
+  </div>
+  <div class="lb__bottom"><button class="btn" id="lbSave" hidden>Guardar en el celular</button><a class="btn" id="lbDl" download>Descargar</a></div>
+</div></dialog>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const app = $("#app");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const size = (n) => n >= 1e9 ? (n / 1e9).toLocaleString("es-CO", { maximumFractionDigits: 1 }) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
+const token = location.pathname.split("/")[2];
+const base = "/e/" + token;
+const DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>';
+let D = null, cur = 0, ready = null;
+
+// En el celular, "compartir" es la forma de guardar en la app de Fotos; la descarga normal va a Archivos.
+const canSave = (() => {
+  try { return matchMedia("(pointer: coarse)").matches && navigator.canShare({ files: [new File(["x"], "x.jpg", { type: "image/jpeg" })] }); }
+  catch { return false; }
+})();
+
+function message(title, text, wa) {
+  app.innerHTML = `<section class="head"><h1>${esc(title)}</h1><p class="lead">${esc(text)}</p>
+    ${wa ? `<a class="btn" href="https://wa.me/${esc(wa)}">Escribirme por WhatsApp</a>` : ""}</section>`;
+}
+
+async function boot() {
+  try {
+    const r = await fetch("/api/entrega/" + token);
+    D = await r.json();
+    if (!r.ok) return message(r.status === 404 ? "No encontré esta entrega" : "Algo salió mal", D.error || "Intenta de nuevo.");
+  } catch { return message("Sin conexión", "Revisa tu internet y vuelve a abrir el enlace."); }
+  if (D.state === "pending") return message("Tus fotos aún no están disponibles", "Este enlace se activa cuando la entrega está lista y el pago confirmado. Si crees que es un error, escríbeme.", D.whatsapp);
+  if (D.state === "expired") return message("Este enlace ya venció", "Las fotos estuvieron disponibles durante el plazo de la entrega. Si no alcanzaste a guardarlas, escríbeme.", D.whatsapp);
+
+  const n = D.files.length, total = D.files.reduce((a, f) => a + f.size, 0);
+  const until = new Date(D.expires.replace(" ", "T") + "Z").toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Bogota" });
+  document.title = `Fotos de ${D.pet || D.client} — Julián Delgado`;
+  const h = innerWidth < 640 ? 150 : 250;
+  app.innerHTML = `<section class="head">
+      <p class="mono muted">${n === 1 ? "1 foto editada" : n + " fotos editadas"}</p>
+      <h1>${esc(D.pet || D.client)}</h1>
+      <p class="lead">Tus fotos están listas, en alta resolución y sin marca de agua. Puedes descargarlas hasta el <b>${until}</b>; después el enlace deja de funcionar.</p>
+      <a class="btn" href="${base}/zip" download>Descargar ${n === 1 ? "en ZIP" : "todas"} · ${size(total)}</a>
+      <p class="tip">${canSave ? "Esa descarga es un archivo ZIP, más cómodo en el computador. En el celular, abre cada foto y toca “Guardar en el celular”." : "Se descargan en un archivo ZIP. También puedes bajar solo las que quieras."} Si las mandas por WhatsApp, envíalas como documento para que no pierdan calidad.</p>
+    </section>
+    <ul class="grid" id="grid">${D.files.map((f, i) => {
+      const w = f.w || 3, hh = f.h || 2, r = w / hh;
+      return `<li class="tile" style="flex-grow:${(r * 100).toFixed(1)};flex-basis:${Math.round(r * h)}px;aspect-ratio:${w}/${hh}">
+        <button class="open" data-i="${i}" aria-label="Ampliar foto ${i + 1}"><img src="${base}/v/${f.id}" alt="Foto ${i + 1}" loading="lazy"></button>
+        ${canSave ? "" : `<a class="dl" href="${base}/f/${f.id}" download aria-label="Descargar foto ${i + 1}">${DOWN}</a>`}</li>`;
+    }).join("")}</ul>`;
+  $("#grid").onclick = (e) => { const b = e.target.closest(".open"); if (b) { show(+b.dataset.i); $("#lb").showModal(); } };
+}
+
+function show(i) {
+  cur = (i + D.files.length) % D.files.length;
+  ready = null;
+  const f = D.files[cur];
+  $("#lbImg").src = `${base}/v/${f.id}`;
+  $("#lbImg").alt = "Foto " + (cur + 1);
+  $("#lbCount").textContent = `${cur + 1} / ${D.files.length}`;
+  $("#lbDl").href = `${base}/f/${f.id}`;
+  $("#lbDl").textContent = `Descargar · ${size(f.size)}`;
+  $("#lbDl").classList.toggle("ghost", canSave);
+  $("#lbSave").hidden = !canSave;
+  $("#lbSave").disabled = false;
+  $("#lbSave").textContent = "Guardar en el celular";
+}
+
+$("#lbSave").onclick = async () => {
+  const b = $("#lbSave"), f = D.files[cur];
+  try {
+    if (!ready) {
+      b.disabled = true;
+      b.textContent = "Preparando…";
+      const r = await fetch(`${base}/f/${f.id}`);
+      if (!r.ok) throw new Error("descarga");
+      const blob = await r.blob();
+      if (f !== D.files[cur]) return; // pasó a otra foto mientras bajaba
+      ready = new File([blob], f.filename, { type: blob.type });
+      b.disabled = false;
+    }
+    await navigator.share({ files: [ready] });
+    b.textContent = "Guardar en el celular";
+  } catch (e) {
+    if (f !== D.files[cur]) return;
+    b.disabled = false;
+    // Si la foto tardó en bajar, el navegador pide un segundo toque para abrir el menú.
+    b.textContent = e.name === "NotAllowedError" ? "Lista: toca otra vez" : e.name === "AbortError" ? "Guardar en el celular" : "No se pudo, intenta de nuevo";
+  }
+};
+$("#lbPrev").onclick = () => show(cur - 1);
+$("#lbNext").onclick = () => show(cur + 1);
+$("#lbClose").onclick = () => $("#lb").close();
+$("#lb").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft") show(cur - 1);
+  if (e.key === "ArrowRight") show(cur + 1);
+});
+let x0 = null, y0 = 0;
+$("#lbStage").addEventListener("touchstart", (e) => { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; y0 = e.touches[0].clientY; }, { passive: true });
+$("#lbStage").addEventListener("touchend", (e) => {
+  if (x0 === null || (window.visualViewport && visualViewport.scale > 1.05)) return;
+  const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) show(cur + (dx < 0 ? 1 : -1));
+  x0 = null;
+});
+boot();
+</script>
+</body>
+</html>
