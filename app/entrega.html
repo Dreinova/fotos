@@ -76,7 +76,7 @@ dialog { border: 0; padding: 0; margin: 0; width: 100%; height: 100%; max-width:
     <button class="nav prev" id="lbPrev" aria-label="Anterior">←</button>
     <button class="nav next" id="lbNext" aria-label="Siguiente">→</button>
   </div>
-  <div class="lb__bottom"><button class="btn" id="lbSave" hidden>Guardar en el celular</button><a class="btn" id="lbDl" download>Descargar</a></div>
+  <div class="lb__bottom"><a class="btn" id="lbDl" download>Descargar</a></div>
 </div></dialog>
 
 <script>
@@ -87,13 +87,11 @@ const size = (n) => n >= 1e9 ? (n / 1e9).toLocaleString("es-CO", { maximumFracti
 const token = location.pathname.split("/")[2];
 const base = "/e/" + token;
 const DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>';
-let D = null, cur = 0, ready = null;
+let D = null, cur = 0;
 
-// En el celular, "compartir" es la forma de guardar en la app de Fotos; la descarga normal va a Archivos.
-const canSave = (() => {
-  try { return matchMedia("(pointer: coarse)").matches && navigator.canShare({ files: [new File(["x"], "x.jpg", { type: "image/jpeg" })] }); }
-  catch { return false; }
-})();
+const touch = matchMedia("(pointer: coarse)").matches;
+// En iPhone y iPad la descarga queda en Archivos, no en Fotos (el iPad se identifica como Macintosh).
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 function message(title, text, wa) {
   app.innerHTML = `<section class="head"><h1>${esc(title)}</h1><p class="lead">${esc(text)}</p>
@@ -118,54 +116,27 @@ async function boot() {
       <h1>${esc(D.pet || D.client)}</h1>
       <p class="lead">Tus fotos están listas, en alta resolución y sin marca de agua. Puedes descargarlas hasta el <b>${until}</b>; después el enlace deja de funcionar.</p>
       <a class="btn" href="${base}/zip" download>Descargar ${n === 1 ? "en ZIP" : "todas"} · ${size(total)}</a>
-      <p class="tip">${canSave ? "Esa descarga es un archivo ZIP, más cómodo en el computador. En el celular, abre cada foto y toca “Guardar en el celular”." : "Se descargan en un archivo ZIP. También puedes bajar solo las que quieras."} Si las mandas por WhatsApp, envíalas como documento para que no pierdan calidad.</p>
+      <p class="tip">${touch ? "Esa descarga es un archivo ZIP, más cómodo en el computador. En el celular, abre cada foto y toca “Descargar”." + (ios ? " En iPhone y iPad quedan en la app Archivos, en Descargas: ábrelas ahí, toca compartir y elige “Guardar imagen” para pasarlas a Fotos." : "") : "Se descargan en un archivo ZIP. También puedes bajar solo las que quieras."} Si las mandas por WhatsApp, envíalas como documento para que no pierdan calidad.</p>
     </section>
     <ul class="grid" id="grid">${D.files.map((f, i) => {
       const w = f.w || 3, hh = f.h || 2, r = w / hh;
       return `<li class="tile" style="flex-grow:${(r * 100).toFixed(1)};flex-basis:${Math.round(r * h)}px;aspect-ratio:${w}/${hh}">
         <button class="open" data-i="${i}" aria-label="Ampliar foto ${i + 1}"><img src="${base}/v/${f.id}" alt="Foto ${i + 1}" loading="lazy"></button>
-        ${canSave ? "" : `<a class="dl" href="${base}/f/${f.id}" download aria-label="Descargar foto ${i + 1}">${DOWN}</a>`}</li>`;
+        ${touch ? "" : `<a class="dl" href="${base}/f/${f.id}" download aria-label="Descargar foto ${i + 1}">${DOWN}</a>`}</li>`;
     }).join("")}</ul>`;
   $("#grid").onclick = (e) => { const b = e.target.closest(".open"); if (b) { show(+b.dataset.i); $("#lb").showModal(); } };
 }
 
 function show(i) {
   cur = (i + D.files.length) % D.files.length;
-  ready = null;
   const f = D.files[cur];
   $("#lbImg").src = `${base}/v/${f.id}`;
   $("#lbImg").alt = "Foto " + (cur + 1);
   $("#lbCount").textContent = `${cur + 1} / ${D.files.length}`;
   $("#lbDl").href = `${base}/f/${f.id}`;
   $("#lbDl").textContent = `Descargar · ${size(f.size)}`;
-  $("#lbDl").classList.toggle("ghost", canSave);
-  $("#lbSave").hidden = !canSave;
-  $("#lbSave").disabled = false;
-  $("#lbSave").textContent = "Guardar en el celular";
 }
 
-$("#lbSave").onclick = async () => {
-  const b = $("#lbSave"), f = D.files[cur];
-  try {
-    if (!ready) {
-      b.disabled = true;
-      b.textContent = "Preparando…";
-      const r = await fetch(`${base}/f/${f.id}`);
-      if (!r.ok) throw new Error("descarga");
-      const blob = await r.blob();
-      if (f !== D.files[cur]) return; // pasó a otra foto mientras bajaba
-      ready = new File([blob], f.filename, { type: blob.type });
-      b.disabled = false;
-    }
-    await navigator.share({ files: [ready] });
-    b.textContent = "Guardar en el celular";
-  } catch (e) {
-    if (f !== D.files[cur]) return;
-    b.disabled = false;
-    // Si la foto tardó en bajar, el navegador pide un segundo toque para abrir el menú.
-    b.textContent = e.name === "NotAllowedError" ? "Lista: toca otra vez" : e.name === "AbortError" ? "Guardar en el celular" : "No se pudo, intenta de nuevo";
-  }
-};
 $("#lbPrev").onclick = () => show(cur - 1);
 $("#lbNext").onclick = () => show(cur + 1);
 $("#lbClose").onclick = () => $("#lb").close();
