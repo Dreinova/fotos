@@ -68,6 +68,9 @@ textarea { resize: vertical; }
 .item b { font-size: 17px; }
 .pill { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; padding: 4px 9px; border-radius: 99px; border: 1px solid currentColor; white-space: nowrap; }
 .pill.open { color: var(--cyan); } .pill.submitted { color: var(--yellow); } .pill.paid { color: var(--green); } .pill.archived { color: var(--muted); }
+.pill.done { background: var(--green); border-color: var(--green); color: #0a0a0a; }
+.group { display: flex; gap: 8px; align-items: baseline; margin: 18px 0 2px; font-size: 15px; }
+.group:first-child { margin-top: 0; }
 @media (max-width: 600px) { .item { grid-template-columns: 1fr auto; } .item .counts { grid-column: 1 / -1; grid-row: 2; } }
 
 .sum { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-bottom: 6px; }
@@ -208,6 +211,50 @@ function printQuote(n, included, cfg) {
   return { n, included: inc, extra, price, total: extra * price };
 }
 
+// Mensajes para el cliente. Se usan igual en el panel y en el conector (mcp.js). Necesita quote.js.
+// cfg: ajustes de precios; origin: https://galeria.juliandelgado.co
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+
+// Número para wa.me: los celulares colombianos (10 dígitos que empiezan por 3) llevan el 57 delante.
+const waNumber = (p) => { p = String(p || "").replace(/\D/g, ""); return /^3\d{9}$/.test(p) ? "57" + p : p.length >= 11 ? p : ""; };
+const firstName = (s) => s.client.split(/\s+/)[0];
+const clientLink = (s, origin) => `${origin}/?q=${encodeURIComponent(s.pet || s.client).replace(/%20/g, "+")}`;
+
+function clientMessage(s, cfg, origin) {
+  const extra = quote(s.included + 1, s.included, cfg).priced ? " Si quieres más, la página te muestra el valor de las extra." : "";
+  const size = cfg.print_size || "10x15 cm";
+  const prints = s.prints_included
+    ? `\nYa tienes ${plural(s.prints_included, "foto impresa pagada", "fotos impresas pagadas")} (${size}): abre la foto que quieras y toca "Imprimir" para elegirla.`
+    : cfg.print_price ? `\nSi quieres alguna impresa (${size}), abre la foto y toca "Imprimir".` : "";
+  return `¡Hola ${firstName(s)}! 📸 Ya subí todas las fotos de la sesión${s.pet ? " de " + s.pet : ""}, todavía sin editar.\n\n` +
+    `Entra aquí para ver tus fotos: ${clientLink(s, origin)}\nToca el corazón ♥ en tus favoritas: esas son las que edito y te entrego. Tu sesión incluye ${plural(s.included, "foto", "fotos")}.${extra}${prints}\n\n` +
+    `Cuando termines, toca "Enviar selección" y empiezo a editarlas.`;
+}
+
+const deliveryLink = (s, origin) => `${origin}/e/${s.delivery_token}`;
+const expiry = (s) => s.delivery_expires ? new Date(s.delivery_expires.replace(" ", "T") + "Z") : null;
+const fmtExpiry = (s) => expiry(s).toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Bogota" });
+
+function deliveryMessage(s, origin) {
+  return `¡Hola ${firstName(s)}! 🎉 Ya están listas tus fotos editadas${s.pet ? " de " + s.pet : ""}.\n\n` +
+    `Descárgalas aquí: ${deliveryLink(s, origin)}\n\n` +
+    `Están en alta resolución y sin marca de agua. Puedes descargarlas hasta el ${fmtExpiry(s)}; después el enlace deja de funcionar. Es privado, así que compártelo solo con quien quieras que las vea.`;
+}
+
+// Recordatorios cortos (widget). selected = fotos que ya marcó.
+function reminderMessage(s, selected, origin) {
+  return `¡Hola ${firstName(s)}! 📸 Te recuerdo elegir tus fotos favoritas de la sesión${s.pet ? " de " + s.pet : ""}` +
+    `${selected ? `. Ya llevas ${plural(selected, "marcada", "marcadas")}` : ""}.\n\n` +
+    `Entra aquí: ${clientLink(s, origin)}\n\nCuando termines, toca "Enviar selección" y empiezo a editarlas.`;
+}
+
+// El valor y los datos de pago no van en el mensaje: el cliente los ve en su galería.
+function paymentMessage(s, due, origin) {
+  return `¡Hola ${firstName(s)}! Ya recibí tu selección de fotos${s.pet ? " de " + s.pet : ""}, ¡gracias! 🙌\n\n` +
+    (due ? `Aquí puedes ver el resumen y los datos de pago: ${origin}/#/s/${s.id}\n\nCuando hagas el pago, envíame el comprobante por aquí.`
+      : `Te escribo apenas estén editadas.`);
+}
+
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -217,7 +264,6 @@ const money = (n) => new Intl.NumberFormat("es-CO", { style: "currency", currenc
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtDate = (d) => d ? new Date(d + "T12:00:00").toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" }) : "Sin fecha";
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
-const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
 
 let SET = null;
 let CUR = null;
@@ -299,6 +345,37 @@ addEventListener("hashchange", route);
 addEventListener("beforeunload", (e) => { if (uploading) { e.preventDefault(); e.returnValue = ""; } });
 
 // ------------------------------------------------------------ sesiones
+// Toda la sesión está incluida y se pagó sin que el cliente enviara selección: se entregan todas las fotos.
+const wholeSession = (s, photos) => !s.submitted_at && photos > 0 && s.included >= photos;
+
+// Finales que se esperan, cuántas faltan y si la entrega está completa.
+function progress(s) {
+  const all = wholeSession(s, s.photos), total = all ? s.photos : s.selected, missing = all ? s.missing_all : s.missing;
+  const exp = expiry(s);
+  // Al vencer la entrega se borran los archivos: esa sesión ya se entregó.
+  return { total, missing, complete: (exp && exp < new Date()) || (s.finals > 0 && !missing) };
+}
+
+// Grupos en el orden del listado. Pagadas: la que pagó primero va primero; sin fecha de pago se usa la de envío.
+const GROUPS = [
+  ["Pagadas · faltan fotos finales", (s) => s.status === "paid" && !s.prog.complete],
+  ["Pagadas · completas", (s) => s.status === "paid" && s.prog.complete],
+  ["Enviadas · sin pagar", (s) => s.status === "submitted"],
+  ["Aún no han elegido", (s) => s.status === "open"],
+  ["Archivadas", (s) => s.status === "archived"],
+];
+const orderKey = (s) => s.paid_at || s.submitted_at || s.created_at;
+
+function sessionItem(s) {
+  const { total, missing, complete } = s.prog, paid = s.status === "paid";
+  const finals = paid && !complete ? ` · <b>${total - missing}/${total}</b> finales` : s.finals ? ` · <b>${s.finals}</b> ${s.finals === 1 ? "final" : "finales"}` : "";
+  const when = paid && s.paid_at ? ` · Pagó el ${new Date(s.paid_at.replace(" ", "T") + "Z").toLocaleDateString("es-CO", { day: "numeric", month: "short", timeZone: "America/Bogota" })}` : "";
+  return `<a class="item" href="#/s/${s.id}">
+        <div><b>${esc(s.pet || s.client)}</b> ${s.pet ? `<span class="muted">· ${esc(s.client)}</span>` : ""}<div class="muted small">${fmtDate(s.session_date)}${when}</div></div>
+        <div class="small counts">${plural(s.photos, "foto", "fotos")} · <b>${s.selected}</b> elegidas${s.prints ? ` · <b>${s.prints}</b> ${s.prints === 1 ? "impresa" : "impresas"}` : ""}${finals}</div>
+        <span class="pill ${paid && complete ? "done" : s.status}">${paid && complete ? "✓ Completa" : STATUS[s.status]}</span></a>`;
+}
+
 async function sessionsView() {
   app.innerHTML = `<section class="card"><h2>Nueva sesión</h2>
     <form id="nf" class="row">
@@ -320,11 +397,12 @@ async function sessionsView() {
     } catch (err) { toast(err.message); }
   };
   try {
-    const list = await api("/api/admin/sessions");
-    $("#list").innerHTML = list.length ? list.map((s) => `<a class="item" href="#/s/${s.id}">
-        <div><b>${esc(s.pet || s.client)}</b> ${s.pet ? `<span class="muted">· ${esc(s.client)}</span>` : ""}<div class="muted small">${fmtDate(s.session_date)}</div></div>
-        <div class="small counts">${plural(s.photos, "foto", "fotos")} · <b>${s.selected}</b> elegidas${s.prints ? ` · <b>${s.prints}</b> ${s.prints === 1 ? "impresa" : "impresas"}` : ""}${s.finals ? ` · <b>${s.finals}</b> ${s.finals === 1 ? "final" : "finales"}` : ""}</div>
-        <span class="pill ${s.status}">${STATUS[s.status]}</span></a>`).join("")
+    const list = (await api("/api/admin/sessions")).map((s) => ({ ...s, prog: progress(s) }))
+      .sort((a, b) => orderKey(a).localeCompare(orderKey(b)) || a.id - b.id);
+    $("#list").innerHTML = list.length ? GROUPS.map(([title, test]) => {
+      const g = list.filter(test);
+      return g.length ? `<h3 class="group">${title} <span class="muted">(${g.length})</span></h3>${g.map(sessionItem).join("")}` : "";
+    }).join("")
       : '<p class="muted">Aún no hay sesiones. Crea la primera arriba.</p>';
   } catch (e) { toast(e.message); }
 }
@@ -340,40 +418,16 @@ function quoteHTML(n, included, np = 0, pinc = 0) {
     </div>${pq.extra ? `<p class="breakdown">Impresas adicionales × ${pq.extra}: ${money(pq.total)}</p>` : ""}${q.items.length ? `<p class="breakdown">${q.items.map((it) => `${esc(it.name)}${it.qty > 1 ? " × " + it.qty : ""}: ${money(it.price * it.qty)}`).join(" · ")}</p>` : ""}` };
 }
 
-// Número para wa.me: los celulares colombianos (10 dígitos que empiezan por 3) llevan el 57 delante.
-const waNumber = (p) => { p = String(p || "").replace(/\D/g, ""); return /^3\d{9}$/.test(p) ? "57" + p : p.length >= 11 ? p : ""; };
-const clientLink = (s) => `${location.origin}/?q=${encodeURIComponent(s.pet || s.client).replace(/%20/g, "+")}`;
-
-function clientMessage(s) {
-  const first = s.client.split(/\s+/)[0];
-  const extra = quote(s.included + 1, s.included, SET).priced ? " Si quieres más, la página te muestra el valor de las extra." : "";
-  const size = SET.print_size || "10x15 cm";
-  const prints = s.prints_included
-    ? `\nYa tienes ${plural(s.prints_included, "foto impresa pagada", "fotos impresas pagadas")} (${size}): abre la foto que quieras y toca "Imprimir" para elegirla.`
-    : SET.print_price ? `\nSi quieres alguna impresa (${size}), abre la foto y toca "Imprimir".` : "";
-  return `¡Hola ${first}! 📸 Ya subí todas las fotos de la sesión${s.pet ? " de " + s.pet : ""}, todavía sin editar.\n\n` +
-    `Entra aquí para ver tus fotos: ${clientLink(s)}\nToca el corazón ♥ en tus favoritas: esas son las que edito y te entrego. Tu sesión incluye ${plural(s.included, "foto", "fotos")}.${extra}${prints}\n\n` +
-    `Cuando termines, toca "Enviar selección" y empiezo a editarlas.`;
-}
-
 // ------------------------------------------------------------ entrega final
 const mb = (n) => n >= 1e9 ? (n / 1e9).toLocaleString("es-CO", { maximumFractionDigits: 1 }) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
-const deliveryLink = (s) => `${location.origin}/e/${s.delivery_token}`;
-const expiry = (s) => s.delivery_expires ? new Date(s.delivery_expires.replace(" ", "T") + "Z") : null;
-const fmtExpiry = (s) => expiry(s).toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Bogota" });
 const deliveryActive = () => CUR.finals.length > 0 && expiry(CUR.session) > new Date();
-
-function deliveryMessage(s) {
-  return `¡Hola ${s.client.split(/\s+/)[0]}! 🎉 Ya están listas tus fotos editadas${s.pet ? " de " + s.pet : ""}.\n\n` +
-    `Descárgalas aquí: ${deliveryLink(s)}\n\n` +
-    `Están en alta resolución y sin marca de agua. Puedes descargarlas hasta el ${fmtExpiry(s)}; después el enlace deja de funcionar. Es privado, así que compártelo solo con quien quieras que las vea.`;
-}
 
 // Elegidas que todavía no tienen foto final. Compara sin extensión y acepta sufijos (DSC_0012-Editar.jpg).
 function missingFinals() {
   const base = (f) => f.replace(/\.[^.]+$/, "").toLowerCase();
   const done = CUR.finals.map((f) => base(f.filename));
-  return CUR.photos.filter((p) => p.selected).map((p) => base(p.filename))
+  const all = wholeSession(CUR.session, CUR.photos.length);
+  return CUR.photos.filter((p) => all || p.selected).map((p) => base(p.filename))
     .filter((b) => !done.some((d) => d.startsWith(b) && !/^\d/.test(d.slice(b.length)))).map((b) => b.toUpperCase());
 }
 
@@ -383,7 +437,7 @@ function deliveryHTML() {
   const state = on ? `<p><span class="pill paid">Enlace activo</span> <span class="small">Vence el ${fmtExpiry(s)}.</span></p>`
     : exp && exp < new Date() ? `<p><span class="pill archived">Vencida</span> <span class="small">Venció el ${fmtExpiry(s)}. Los archivos se borran ese día; para entregar de nuevo, vuelve a subirlos.</span></p>`
     : fs.length ? `<p><span class="pill submitted">Bloqueada</span> <span class="small">Cambia el estado a “Pagada” y guarda para activar el enlace.</span></p>` : "";
-  const msg = on ? encodeURIComponent(deliveryMessage(s)) : "";
+  const msg = on ? encodeURIComponent(deliveryMessage(s, location.origin)) : "";
   return `<section class="card"><h2>Entrega final <span class="muted">(${fs.length}${fs.length ? " · " + mb(fs.reduce((a, f) => a + f.size, 0)) : ""})</span></h2>
       <p class="hint" style="margin:-6px 0 12px">Sube aquí las fotos ya editadas, en tamaño completo. El cliente las descarga con un enlace privado que se activa al marcar la sesión como “Pagada” y dura ${CUR.delivery_days} días.</p>
       ${state}
@@ -392,7 +446,7 @@ function deliveryHTML() {
         ${s.email ? `<a class="btn ghost" href="mailto:${esc(s.email)}?subject=${encodeURIComponent("Tus fotos editadas" + (s.pet ? " de " + s.pet : ""))}&body=${msg}">Enviar por correo</a>` : ""}
         <button class="btn ghost" id="dMsg">Copiar mensaje</button>
         <button class="btn ghost" id="dLink">Copiar enlace</button>
-        <a class="btn ghost" href="${deliveryLink(s)}" target="_blank" rel="noopener">Ver como cliente ↗</a>
+        <a class="btn ghost" href="${deliveryLink(s, location.origin)}" target="_blank" rel="noopener">Ver como cliente ↗</a>
         <button class="btn ghost" id="dRenew">Renovar ${CUR.delivery_days} días</button>
       </div>` : ""}
       ${miss.length ? `<p class="small" style="color:var(--yellow)">${miss.length === 1 ? "Falta 1 elegida" : `Faltan ${miss.length} elegidas`} por subir: ${esc(miss.slice(0, 12).join(", "))}${miss.length > 12 ? "…" : ""}</p>` : ""}
@@ -412,8 +466,8 @@ function deliveryHTML() {
 function bindDelivery() {
   const s = CUR.session;
   if ($("#dMsg")) {
-    $("#dMsg").onclick = () => copy(deliveryMessage(s), "Mensaje copiado: pégalo en WhatsApp");
-    $("#dLink").onclick = () => copy(deliveryLink(s), "Enlace copiado");
+    $("#dMsg").onclick = () => copy(deliveryMessage(s, location.origin), "Mensaje copiado: pégalo en WhatsApp");
+    $("#dLink").onclick = () => copy(deliveryLink(s, location.origin), "Enlace copiado");
     $("#dRenew").onclick = async () => {
       try { await api(`/api/admin/sessions/${s.id}/renew`, { method: "POST" }); toast("Entrega renovada"); sessionView(s.id); }
       catch (err) { toast(err.message); }
@@ -527,8 +581,8 @@ function renderSession() {
       <div class="actions">
         <button class="btn ghost" id="copyFiles" ${n ? "" : "disabled"}>Copiar nombres de archivo</button>
         ${np ? `<button class="btn ghost" id="copyPrints">Copiar archivos para imprimir (${np})</button>` : ""}
-        ${waNumber(s.phone) ? `<a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/${waNumber(s.phone)}?text=${encodeURIComponent(clientMessage(s))}">Enviar por WhatsApp ↗</a>` : ""}
-        ${s.email ? `<a class="btn ghost" href="mailto:${esc(s.email)}?subject=${encodeURIComponent("Tus fotos de la sesión" + (s.pet ? " de " + s.pet : ""))}&body=${encodeURIComponent(clientMessage(s))}">Enviar por correo</a>` : ""}
+        ${waNumber(s.phone) ? `<a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/${waNumber(s.phone)}?text=${encodeURIComponent(clientMessage(s, SET, location.origin))}">Enviar por WhatsApp ↗</a>` : ""}
+        ${s.email ? `<a class="btn ghost" href="mailto:${esc(s.email)}?subject=${encodeURIComponent("Tus fotos de la sesión" + (s.pet ? " de " + s.pet : ""))}&body=${encodeURIComponent(clientMessage(s, SET, location.origin))}">Enviar por correo</a>` : ""}
         <button class="btn ghost" id="copyMsg">Copiar mensaje para el cliente</button>
         <button class="btn ghost" id="copyLink">Copiar enlace directo</button>
         <a class="btn ghost" href="/#/s/${s.id}" target="_blank" rel="noopener">Ver como cliente ↗</a>
@@ -563,8 +617,8 @@ function renderSession() {
   bindDelivery();
   $("#copyFiles").onclick = () => copy(photos.filter((p) => p.selected).map((p) => p.filename).join("\n"), `Copiados ${n} nombres de archivo`);
   if (np) $("#copyPrints").onclick = () => copy(photos.filter((p) => p.prints).map((p) => p.filename).join("\n"), `Copiados ${np} archivos para imprimir`);
-  $("#copyLink").onclick = () => copy(clientLink(s), "Enlace copiado");
-  $("#copyMsg").onclick = () => copy(clientMessage(s), "Mensaje copiado: pégalo en WhatsApp");
+  $("#copyLink").onclick = () => copy(clientLink(s, location.origin), "Enlace copiado");
+  $("#copyMsg").onclick = () => copy(clientMessage(s, SET, location.origin), "Mensaje copiado: pégalo en WhatsApp");
   $("#delSession").onclick = async () => {
     if (!confirm(`¿Eliminar la sesión de ${s.pet || s.client} con sus ${photos.length} fotos${CUR.finals.length ? ` y las ${CUR.finals.length} de la entrega final` : ""}? No se puede deshacer.`)) return;
     try { await api("/api/admin/sessions/" + s.id, { method: "DELETE" }); location.hash = "#/sesiones"; }
