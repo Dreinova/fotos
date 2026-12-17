@@ -69,6 +69,14 @@ textarea { resize: vertical; }
 .pill { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; padding: 4px 9px; border-radius: 99px; border: 1px solid currentColor; white-space: nowrap; }
 .pill.open { color: var(--cyan); } .pill.submitted { color: var(--yellow); } .pill.paid { color: var(--green); } .pill.archived { color: var(--muted); }
 .pill.done { background: var(--green); border-color: var(--green); color: #0a0a0a; }
+.item { position: relative; }
+.item .cover { position: absolute; inset: 0; border-radius: inherit; }
+.item:has(.cover:hover) { border-color: rgba(242, 240, 236, .35); }
+.item .sent { position: relative; z-index: 1; }
+.item .side { display: flex; gap: 12px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.sent { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.sent input { width: 18px; height: 18px; accent-color: var(--green); cursor: pointer; }
+.sent:has(input:checked) { color: var(--green); }
 .group { display: flex; gap: 8px; align-items: baseline; margin: 18px 0 2px; font-size: 15px; }
 .group:first-child { margin-top: 0; }
 @media (max-width: 600px) { .item { grid-template-columns: 1fr auto; } .item .counts { grid-column: 1 / -1; grid-row: 2; } }
@@ -359,7 +367,8 @@ function progress(s) {
 // Grupos en el orden del listado. Pagadas: la que pagó primero va primero; sin fecha de pago se usa la de envío.
 const GROUPS = [
   ["Pagadas · faltan fotos finales", (s) => s.status === "paid" && !s.prog.complete],
-  ["Pagadas · completas", (s) => s.status === "paid" && s.prog.complete],
+  ["Pagadas · completas · falta enviar enlace", (s) => s.status === "paid" && s.prog.complete && !s.link_sent_at],
+  ["Pagadas · enlace enviado", (s) => s.status === "paid" && s.prog.complete && s.link_sent_at],
   ["Enviadas · sin pagar", (s) => s.status === "submitted"],
   ["Aún no han elegido", (s) => s.status === "open"],
   ["Archivadas", (s) => s.status === "archived"],
@@ -370,10 +379,11 @@ function sessionItem(s) {
   const { total, missing, complete } = s.prog, paid = s.status === "paid";
   const finals = paid && !complete ? ` · <b>${total - missing}/${total}</b> finales` : s.finals ? ` · <b>${s.finals}</b> ${s.finals === 1 ? "final" : "finales"}` : "";
   const when = paid && s.paid_at ? ` · Pagó el ${new Date(s.paid_at.replace(" ", "T") + "Z").toLocaleDateString("es-CO", { day: "numeric", month: "short", timeZone: "America/Bogota" })}` : "";
-  return `<a class="item" href="#/s/${s.id}">
+  return `<div class="item"><a class="cover" href="#/s/${s.id}" aria-label="Abrir ${esc(s.pet || s.client)}"></a>
         <div><b>${esc(s.pet || s.client)}</b> ${s.pet ? `<span class="muted">· ${esc(s.client)}</span>` : ""}<div class="muted small">${fmtDate(s.session_date)}${when}</div></div>
         <div class="small counts">${plural(s.photos, "foto", "fotos")} · <b>${s.selected}</b> elegidas${s.prints ? ` · <b>${s.prints}</b> ${s.prints === 1 ? "impresa" : "impresas"}` : ""}${finals}</div>
-        <span class="pill ${paid && complete ? "done" : s.status}">${paid && complete ? "✓ Completa" : STATUS[s.status]}</span></a>`;
+        <span class="side">${paid && s.finals ? `<label class="sent" title="Márcalo cuando le hayas enviado el enlace de entrega"><input type="checkbox" data-sent="${s.id}"${s.link_sent_at ? " checked" : ""}> Enlace enviado</label>` : ""}
+        <span class="pill ${paid && complete ? "done" : s.status}">${paid && complete ? "✓ Completa" : STATUS[s.status]}</span></span></div>`;
 }
 
 async function sessionsView() {
@@ -404,6 +414,16 @@ async function sessionsView() {
       return g.length ? `<h3 class="group">${title} <span class="muted">(${g.length})</span></h3>${g.map(sessionItem).join("")}` : "";
     }).join("")
       : '<p class="muted">Aún no hay sesiones. Crea la primera arriba.</p>';
+    $("#list").onchange = async (e) => {
+      const cb = e.target.closest("[data-sent]");
+      if (!cb) return;
+      cb.disabled = true;
+      try {
+        await api("/api/admin/sessions/" + cb.dataset.sent, { method: "PATCH", body: JSON.stringify({ link_sent: cb.checked }) });
+        toast(cb.checked ? "Marcada: enlace enviado" : "Desmarcada");
+        sessionsView();
+      } catch (err) { cb.checked = !cb.checked; cb.disabled = false; toast(err.message); }
+    };
   } catch (e) { toast(e.message); }
 }
 
